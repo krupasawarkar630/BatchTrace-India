@@ -97,8 +97,8 @@ def get_service_status(config: AppConfig) -> SystemStatus:
                 name="Data Backend",
                 state=StatusState.NOT_VERIFIED,
                 detail=(
-                    "DATABRICKS mode configured, but repository adapter and SQL queries "
-                    "are not implemented yet (Milestone 1 foundation only)."
+                    "DATABRICKS mode configured and repository adapter is implemented locally, "
+                    "but live Databricks SQL connectivity has not been verified yet."
                 ),
             )
             databricks_status = ComponentStatus(
