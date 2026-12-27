@@ -1,1 +1,41 @@
-"""Reusable Streamlit UI components package (populated in later milestones)."""
+"""Reusable presentation components for BatchTrace India."""
+
+from app.components.widgets import (
+    UI_SCOPE_DISCLAIMER,
+    batches_to_dataframe,
+    documents_to_dataframe,
+    infer_status_tone,
+    render_disclaimer,
+    render_empty_state,
+    render_error_panel,
+    render_freshness_label,
+    render_kv_panel,
+    render_metric_card,
+    render_mode_banner,
+    render_provenance_strip,
+    render_section_header,
+    render_status_badge,
+    render_unavailable_state,
+    safe_error_message,
+    status_badge_html,
+)
+
+__all__ = [
+    "UI_SCOPE_DISCLAIMER",
+    "batches_to_dataframe",
+    "documents_to_dataframe",
+    "infer_status_tone",
+    "render_disclaimer",
+    "render_empty_state",
+    "render_error_panel",
+    "render_freshness_label",
+    "render_kv_panel",
+    "render_metric_card",
+    "render_mode_banner",
+    "render_provenance_strip",
+    "render_section_header",
+    "render_status_badge",
+    "render_unavailable_state",
+    "safe_error_message",
+    "status_badge_html",
+]
