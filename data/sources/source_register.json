@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "last_checked": "2026-12-27",
+  "notes": "Official public regulatory data source register for BatchTrace India. Unverified and permission-required sources are strictly excluded from automatic ingestion. No fabricated URLs, licenses, or update frequencies are permitted.",
+  "sources": [
+    {
+      "source_id": "cdsco_drug_alerts",
+      "regulator": "Central Drugs Standard Control Organization (CDSCO), Ministry of Health & Family Welfare, Government of India",
+      "official_landing_page_url": "https://cdsco.gov.in/opencms/opencms/en/Home/",
+      "document_listing_url": "https://cdsco.gov.in/opencms/opencms/en/Notifications/Alerts/",
+      "permitted_access_method": "manual_only_pending_permission",
+      "file_formats": [
+        "PDF"
+      ],
+      "publication_date_availability": "NOT_VERIFIED",
+      "retrieval_date": "2026-12-27",
+      "terms_license_reuse_notes": "Official Copyright Policy (https://cdsco.gov.in/opencms/opencms/en/Copyright-Policy/, HTTP 200 on 2026-12-27) states verbatim that contents 'may not be reproduced partially or fully, without due permission from Central Drugs Standard Control Organization, Govt. of India', must appropriately acknowledge the source when referred to, and may not be used in any misleading or objectionable context. Terms & Conditions page (https://cdsco.gov.in/opencms/opencms/en/terms_conditions/) returned HTTP 200; full terms text requires manual owner review. No open reuse license confirmed. Do not scrape or republish full content without due permission.",
+      "robots_access_restrictions": "https://cdsco.gov.in/robots.txt returned HTTP 404 Not Found on 2026-12-27 (absence of robots.txt does not authorize automated scraping). No authentication or CAPTCHA encountered during single-page reachability check. Additional listing link observed on homepage: https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/.",
+      "update_frequency": "NOT_VERIFIED",
+      "contact_help_page": "https://cdsco.gov.in/opencms/opencms/en/About-us/contact-us/",
+      "verification_status": "PERMISSION_REQUIRED",
+      "auto_ingestion_allowed": false
+    },
+    {
+      "source_id": "ipc_pvpi",
+      "regulator": "Indian Pharmacopoeia Commission (IPC), Government of India",
+      "official_landing_page_url": "https://ipc.gov.in/",
+      "document_listing_url": null,
+      "permitted_access_method": "none_excluded",
+      "file_formats": [],
+      "publication_date_availability": "NOT_VERIFIED",
+      "retrieval_date": "2026-12-27",
+      "terms_license_reuse_notes": "NOT_VERIFIED — https://ipc.gov.in/ returned HTTP 500 Internal Server Error on 2026-12-27. Terms, license, and reuse permissions could not be inspected.",
+      "robots_access_restrictions": "https://ipc.gov.in/robots.txt returned HTTP 500 Internal Server Error on 2026-12-27.",
+      "update_frequency": "NOT_VERIFIED",
+      "contact_help_page": null,
+      "verification_status": "NOT_VERIFIED",
+      "auto_ingestion_allowed": false
+    }
+  ]
+}
