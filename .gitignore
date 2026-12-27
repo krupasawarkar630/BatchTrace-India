@@ -30,13 +30,20 @@ htmlcov/
 # Environment variables and secrets
 .env
 .env.*
+*.env
 !.env.example
+.databrickscfg
+credentials*.json
+*.token
 *.pem
 *.key
 *.p12
 *.pfx
 secrets.toml
 .streamlit/secrets.toml
+
+# Local playbook (intentionally excluded from Git)
+docs/PROMPTS.md
 
 # Generated data and local runtime artifacts
 data/raw/
