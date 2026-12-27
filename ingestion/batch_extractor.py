@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 import pdfplumber
 
+from backend.core.normalization import normalize_batch_number
 from ingestion.validators import DEFAULT_MAX_FILE_SIZE_BYTES, compute_sha256
 
 PARSER_NAME = "pdfplumber"
@@ -30,8 +31,6 @@ DEFAULT_MAX_PAGES = 200
 DEFAULT_MAX_TABLES_PER_PAGE = 50
 DEFAULT_MAX_ROWS_PER_TABLE = 5000
 
-_BATCH_NORM_STRIP_RE = re.compile(r"[\s\-_/.,]+")
-_NON_ALNUM_RE = re.compile(r"[^A-Z0-9]")
 _WHITESPACE_RE = re.compile(r"\s+")
 _HEADER_CLEAN_RE = re.compile(r"[^a-z0-9]+")
 
@@ -303,23 +302,6 @@ def _is_encryption_exception(exc: BaseException) -> bool:
         or "password" in message
         or "encrypt" in message
     )
-
-
-def normalize_batch_number(original: Optional[str]) -> Optional[str]:
-    """Create an uppercase alphanumeric search value without altering original text.
-
-    Returns None when input is blank, a known placeholder (e.g. 'N/A', 'NIL'),
-    or contains no alphanumeric characters.
-    """
-    if original is None:
-        return None
-    cleaned = _WHITESPACE_RE.sub(" ", original).strip()
-    if _is_unclear(cleaned):
-        return None
-    compact = _BATCH_NORM_STRIP_RE.sub("", cleaned).upper()
-    if not compact or not _NON_ALNUM_RE.sub("", compact):
-        return None
-    return compact
 
 
 def _make_batch_record_id(

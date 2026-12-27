@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
-from typing import Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 from urllib.parse import urlparse
 
 from backend.core.normalization import (
@@ -23,8 +23,10 @@ from backend.core.normalization import (
     normalize_date,
     normalize_whitespace,
 )
-from ingestion.batch_extractor import BatchRecord as ExtractedBatchRecord
-from ingestion.pdf_extractor import PageExtractionRecord
+
+if TYPE_CHECKING:
+    from ingestion.batch_extractor import BatchRecord as ExtractedBatchRecord
+    from ingestion.pdf_extractor import PageExtractionRecord
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _ALLOWED_FILE_TYPES = frozenset({"pdf", "csv", "xlsx"})

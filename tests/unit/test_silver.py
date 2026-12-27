@@ -1118,3 +1118,45 @@ def test_page_quarantine_preserves_none_true_false_synthetic_provenance() -> Non
     assert by_src["p_orphan_true"] == ("ORPHAN_PAGE_DOCUMENT", True)
     assert by_src["p_orphan_false"] == ("ORPHAN_PAGE_DOCUMENT", False)
     assert by_src["p_malformed_none"] == ("MALFORMED_PAGE_JSON", None)
+
+
+def test_silver_imports_without_pdfplumber_or_pypdf() -> None:
+    import subprocess
+    import sys
+
+    root = str(Path(__file__).resolve().parent.parent.parent)
+    code = (
+        "import sys; "
+        "sys.modules['pdfplumber'] = None; "
+        "sys.modules['pypdf'] = None; "
+        "import ingestion.silver as s; "
+        "assert 'pdfplumber' not in sys.modules or sys.modules['pdfplumber'] is None; "
+        "assert 'pypdf' not in sys.modules or sys.modules['pypdf'] is None; "
+        "cfg = s.SilverConfig(catalog='c', schema_bronze='b', schema_silver='s'); "
+        "res = s.transform_to_silver([], config=cfg); "
+        "assert res.metrics.total == 0"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+
+
+def test_normalize_batch_number_backward_compatibility_and_notebook_error_detail() -> None:
+    from backend.core.normalization import normalize_batch_number as core_norm
+    from ingestion.batch_extractor import normalize_batch_number as ext_norm
+
+    assert core_norm is ext_norm
+    assert ext_norm(" ab-12/3 ") == "AB123"
+    assert ext_norm("N/A") is None
+
+    nb_src = (
+        Path(__file__).resolve().parent.parent.parent
+        / "databricks"
+        / "silver_transformation.py"
+    ).read_text(encoding="utf-8")
+    assert "Original import error: {exc}" in nb_src

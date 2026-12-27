@@ -12,9 +12,46 @@ from datetime import date
 import re
 from typing import Optional
 
-from ingestion.batch_extractor import normalize_batch_number
-
 _WHITESPACE_RE = re.compile(r"\s+")
+_BATCH_NORM_STRIP_RE = re.compile(r"[\s\-_/.,]+")
+_NON_ALNUM_RE = re.compile(r"[^A-Z0-9]")
+_BATCH_PLACEHOLDERS = frozenset(
+    {
+        "",
+        "-",
+        "--",
+        "na",
+        "n/a",
+        "nil",
+        "none",
+        "null",
+        "unknown",
+        "not available",
+        "not mentioned",
+        "not known",
+        "not specified",
+        "tba",
+        "tbd",
+        "?",
+    }
+)
+
+
+def normalize_batch_number(original: Optional[str]) -> Optional[str]:
+    """Create an uppercase alphanumeric search value without altering original text.
+
+    Returns None when input is blank, a known placeholder (e.g. 'N/A', 'NIL'),
+    or contains no alphanumeric characters.
+    """
+    if original is None:
+        return None
+    cleaned = _WHITESPACE_RE.sub(" ", original).strip()
+    if cleaned.lower() in _BATCH_PLACEHOLDERS:
+        return None
+    compact = _BATCH_NORM_STRIP_RE.sub("", cleaned).upper()
+    if not compact or not _NON_ALNUM_RE.sub("", compact):
+        return None
+    return compact
 _ISO_DAY_RE = re.compile(r"^(\d{4})[-/](\d{2})[-/](\d{2})$")
 _ISO_MONTH_RE = re.compile(r"^(\d{4})[-/](\d{2})$")
 _SLASH_DMY_MDY_RE = re.compile(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$")

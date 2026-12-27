@@ -22,9 +22,14 @@
 import json
 from pathlib import Path
 import sys
+from typing import TYPE_CHECKING, Any
 
-from pyspark.sql import functions as F
-from pyspark.sql import types as T
+from pyspark.sql import functions as F  # pyrefly: ignore[missing-import]
+from pyspark.sql import types as T  # pyrefly: ignore[missing-import]
+
+if TYPE_CHECKING:
+    dbutils: Any
+    spark: Any
 
 # Widget defaults are intentionally blank so no workspace identifiers are invented.
 dbutils.widgets.text("catalog", "", "Unity Catalog Name")  # type: ignore[name-defined]
@@ -84,7 +89,8 @@ try:
 except ImportError as exc:
     raise ImportError(
         "Could not import 'ingestion.silver'. Sync the BatchTrace India repo into "
-        "your Databricks Workspace and set the 'repo_root' widget to the repo root path."
+        "your Databricks Workspace and set the 'repo_root' widget to the repo root path. "
+        f"Original import error: {exc}"
     ) from exc
 
 config = SilverConfig(
