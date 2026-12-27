@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 import math
 import os
 from pathlib import Path
+import time
 from typing import Any, Callable, Iterator, Mapping, Optional
 
 from backend.core.config import AppMode, DEFAULT_DOTENV_PATH, load_config, parse_dotenv_file
@@ -36,8 +37,10 @@ from backend.repositories.contracts import (
     SourceSummaryRow,
 )
 from backend.repositories.exceptions import (
+    ConnectionTimeoutError,
     RepositoryConfigError,
     RepositoryError,
+    WarehouseUnavailableError,
     classify_connector_error,
 )
 from ingestion.bronze import BronzeConfigError, validate_sql_identifier
@@ -48,6 +51,11 @@ DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
 DEFAULT_QUERY_TIMEOUT_SECONDS = 60.0
 MAX_TIMEOUT_SECONDS = 300.0
 MAX_ANALYTICS_ROWS = 500
+DEFAULT_READ_MAX_ATTEMPTS = 2
+MAX_READ_ATTEMPTS = 3
+DEFAULT_RETRY_BACKOFF_SECONDS = 0.25
+MAX_RETRY_BACKOFF_SECONDS = 5.0
+_TRANSIENT_READ_ERRORS = (WarehouseUnavailableError, ConnectionTimeoutError)
 
 
 def _looks_like_placeholder(value: str) -> bool:
@@ -439,11 +447,34 @@ class DatabricksRepository:
         env: Optional[Mapping[str, str]] = None,
         load_dotenv: bool = True,
         connect_fn: Optional[Callable[..., Any]] = None,
+        max_read_attempts: int = DEFAULT_READ_MAX_ATTEMPTS,
+        retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
+        sleep_fn: Optional[Callable[[float], None]] = None,
     ) -> None:
+        if (
+            isinstance(max_read_attempts, bool)
+            or not isinstance(max_read_attempts, int)
+            or not (1 <= max_read_attempts <= MAX_READ_ATTEMPTS)
+        ):
+            raise RepositoryConfigError(
+                f"'max_read_attempts' must be an integer between 1 and {MAX_READ_ATTEMPTS}."
+            )
+        if (
+            isinstance(retry_backoff_seconds, bool)
+            or not isinstance(retry_backoff_seconds, (int, float))
+            or not math.isfinite(retry_backoff_seconds)
+            or not (0.0 <= float(retry_backoff_seconds) <= MAX_RETRY_BACKOFF_SECONDS)
+        ):
+            raise RepositoryConfigError(
+                f"'retry_backoff_seconds' must be a finite number in [0, {MAX_RETRY_BACKOFF_SECONDS}]."
+            )
         self._settings = settings
         self._env = env
         self._load_dotenv = load_dotenv
         self._connect_fn = connect_fn or _default_connect
+        self._max_read_attempts = max_read_attempts
+        self._retry_backoff_seconds = float(retry_backoff_seconds)
+        self._sleep_fn = sleep_fn or time.sleep
 
     @property
     def settings(self) -> DatabricksConnectionSettings:
@@ -482,7 +513,7 @@ class DatabricksRepository:
                 except Exception:
                     pass
 
-    def _fetch_all(
+    def _fetch_all_once(
         self,
         query: str,
         parameters: Optional[Mapping[str, Any]] = None,
@@ -506,6 +537,25 @@ class DatabricksRepository:
                 raise classify_connector_error(
                     exc, phase="query", secret_values=secrets
                 ) from None
+
+    def _fetch_all(
+        self,
+        query: str,
+        parameters: Optional[Mapping[str, Any]] = None,
+        *,
+        max_rows: Optional[int] = None,
+    ) -> list[dict[str, Any]]:
+        """Execute an idempotent read query with bounded retry on transient connection/warehouse errors."""
+        for attempt in range(1, self._max_read_attempts + 1):
+            try:
+                return self._fetch_all_once(query, parameters, max_rows=max_rows)
+            except _TRANSIENT_READ_ERRORS:
+                if attempt >= self._max_read_attempts:
+                    raise
+                delay = self._retry_backoff_seconds * attempt
+                if delay > 0:
+                    self._sleep_fn(delay)
+        return []  # pragma: no cover
 
     def list_documents(
         self,
@@ -558,6 +608,16 @@ class DatabricksRepository:
         if not rows:
             return None
         return DocumentDetail(summary=_row_to_document_summary(rows[0]))
+
+    def get_batch_record(self, batch_record_id: str) -> Optional[BatchSearchItem]:
+        """Fetch a single medicine batch record by its unique `batch_record_id`."""
+        record_id = _require_non_empty_param(batch_record_id, "batch_record_id")
+        view = self._settings.qualified_gold_view("batch_search")
+        query = f"SELECT * FROM {view} WHERE batch_record_id = :batch_record_id LIMIT 1"
+        rows = self._fetch_all(query, {"batch_record_id": record_id}, max_rows=1)
+        if not rows:
+            return None
+        return _row_to_batch_item(rows[0])
 
     def get_page_evidence(
         self,
@@ -655,6 +715,206 @@ class DatabricksRepository:
             limit=page.limit,
             offset=page.offset,
             has_more=has_more,
+        )
+
+    def search_documents_filtered(
+        self,
+        *,
+        query: Optional[str] = None,
+        agency: Optional[str] = None,
+        category: Optional[str] = None,
+        source_id: Optional[str] = None,
+        extraction_status: Optional[str] = None,
+        document_status: Optional[str] = None,
+        published_from: Optional[str] = None,
+        published_to: Optional[str] = None,
+        sort_by: str = "document_id",
+        pagination: Optional[PaginationParams] = None,
+    ) -> PaginatedResult[DocumentSummary]:
+        """Search Gold `document_search` using identical parameterized WHERE for count & rows."""
+        page = pagination or PaginationParams()
+        view = self._settings.qualified_gold_view("document_search")
+
+        sort_map = {
+            "document_id": "document_id ASC",
+            "publication_date_desc": "COALESCE(publication_date, '') DESC, document_id ASC",
+            "publication_date_asc": "CASE WHEN publication_date IS NULL THEN 1 ELSE 0 END ASC, publication_date ASC, document_id ASC",
+            "title_asc": "LOWER(COALESCE(title, '')) ASC, document_id ASC",
+        }
+        order_sql = sort_map.get(sort_by)
+        if order_sql is None:
+            raise RepositoryConfigError(
+                f"Unsupported document sort_by '{sort_by}'. "
+                f"Allowed values: {', '.join(sorted(sort_map))}."
+            )
+
+        clauses: list[str] = []
+        filter_params: dict[str, Any] = {}
+
+        if query is not None and query.strip():
+            filter_params["doc_query"] = query.strip()
+            clauses.append(
+                "("
+                "CONTAINS(LOWER(COALESCE(title, '')), LOWER(:doc_query)) "
+                "OR CONTAINS(LOWER(COALESCE(agency, '')), LOWER(:doc_query)) "
+                "OR CONTAINS(LOWER(COALESCE(category, '')), LOWER(:doc_query)) "
+                "OR CONTAINS(LOWER(document_id), LOWER(:doc_query)) "
+                "OR CONTAINS(LOWER(COALESCE(source_document_id, '')), LOWER(:doc_query)) "
+                "OR CONTAINS(LOWER(COALESCE(text_snippet, '')), LOWER(:doc_query))"
+                ")"
+            )
+        if agency is not None and agency.strip():
+            clauses.append("LOWER(COALESCE(agency, '')) = LOWER(:agency)")
+            filter_params["agency"] = agency.strip()
+        if category is not None and category.strip():
+            clauses.append("LOWER(COALESCE(category, '')) = LOWER(:category)")
+            filter_params["category"] = category.strip()
+        if source_id is not None and source_id.strip():
+            clauses.append("source_id = :source_id")
+            filter_params["source_id"] = source_id.strip()
+        if extraction_status is not None and extraction_status.strip():
+            clauses.append("UPPER(extraction_status) = UPPER(:extraction_status)")
+            filter_params["extraction_status"] = extraction_status.strip()
+        if document_status is not None and document_status.strip():
+            clauses.append("UPPER(document_status) = UPPER(:document_status)")
+            filter_params["document_status"] = document_status.strip()
+        if published_from is not None and published_from.strip():
+            clauses.append("publication_date >= :published_from")
+            filter_params["published_from"] = published_from.strip()
+        if published_to is not None and published_to.strip():
+            clauses.append("publication_date <= :published_to")
+            filter_params["published_to"] = published_to.strip()
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        count_sql = f"SELECT COUNT(*) AS total_count FROM {view} {where_sql}"
+        count_rows = self._fetch_all(count_sql, filter_params, max_rows=1)
+        total_count = int(count_rows[0]["total_count"] or 0) if count_rows else 0
+
+        data_params = dict(filter_params)
+        data_params["limit_plus_one"] = page.limit + 1
+        data_params["offset"] = page.offset
+        data_sql = (
+            f"SELECT * FROM {view} {where_sql} "
+            f"ORDER BY {order_sql} "
+            "LIMIT :limit_plus_one OFFSET :offset"
+        )
+        rows = self._fetch_all(data_sql, data_params, max_rows=page.limit + 1)
+        has_more = len(rows) > page.limit
+        items = tuple(_row_to_document_summary(r) for r in rows[: page.limit])
+        return PaginatedResult(
+            items=items,
+            limit=page.limit,
+            offset=page.offset,
+            has_more=has_more,
+            total_count=total_count,
+        )
+
+    def search_batches_filtered(
+        self,
+        *,
+        batch_query: Optional[str] = None,
+        product_name: Optional[str] = None,
+        manufacturer: Optional[str] = None,
+        reporting_lab: Optional[str] = None,
+        alert_month: Optional[str] = None,
+        list_type: Optional[str] = None,
+        document_id: Optional[str] = None,
+        sort_by: str = "relevance",
+        pagination: Optional[PaginationParams] = None,
+    ) -> PaginatedResult[BatchSearchItem]:
+        """Search Gold `batch_search` with exact-before-partial priority & matching count."""
+        page = pagination or PaginationParams()
+        view = self._settings.qualified_gold_view("batch_search")
+
+        sort_map = {
+            "relevance": (
+                "match_rank ASC, LOWER(manufacturer) ASC, LOWER(product_name) ASC, "
+                "document_id ASC, page_number ASC, batch_record_id ASC"
+            ),
+            "manufacturer_asc": (
+                "LOWER(manufacturer) ASC, LOWER(product_name) ASC, "
+                "document_id ASC, page_number ASC, batch_record_id ASC"
+            ),
+            "product_asc": (
+                "LOWER(product_name) ASC, LOWER(manufacturer) ASC, "
+                "document_id ASC, page_number ASC, batch_record_id ASC"
+            ),
+            "page_asc": (
+                "document_id ASC, page_number ASC, LOWER(manufacturer) ASC, "
+                "LOWER(product_name) ASC, batch_record_id ASC"
+            ),
+        }
+        order_sql = sort_map.get(sort_by)
+        if order_sql is None:
+            raise RepositoryConfigError(
+                f"Unsupported batch sort_by '{sort_by}'. "
+                f"Allowed values: {', '.join(sorted(sort_map))}."
+            )
+
+        clauses: list[str] = []
+        filter_params: dict[str, Any] = {}
+        rank_expr = "0 AS match_rank"
+
+        if batch_query is not None and batch_query.strip():
+            norm_query = normalize_batch_number(batch_query)
+            if norm_query is None:
+                return PaginatedResult(
+                    items=(),
+                    limit=page.limit,
+                    offset=page.offset,
+                    has_more=False,
+                    total_count=0,
+                )
+            filter_params["norm_query"] = norm_query
+            clauses.append(
+                "(batch_number_normalized = :norm_query "
+                "OR CONTAINS(batch_number_normalized, :norm_query))"
+            )
+            rank_expr = (
+                "CASE WHEN batch_number_normalized = :norm_query THEN 0 ELSE 1 END AS match_rank"
+            )
+
+        if product_name is not None and product_name.strip():
+            clauses.append("CONTAINS(LOWER(product_name), LOWER(:product_name))")
+            filter_params["product_name"] = product_name.strip()
+        if manufacturer is not None and manufacturer.strip():
+            clauses.append("CONTAINS(LOWER(manufacturer), LOWER(:manufacturer))")
+            filter_params["manufacturer"] = manufacturer.strip()
+        if reporting_lab is not None and reporting_lab.strip():
+            clauses.append("CONTAINS(LOWER(COALESCE(reporting_lab, '')), LOWER(:reporting_lab))")
+            filter_params["reporting_lab"] = reporting_lab.strip()
+        if alert_month is not None and alert_month.strip():
+            clauses.append("alert_month = :alert_month")
+            filter_params["alert_month"] = alert_month.strip()
+        if list_type is not None and list_type.strip():
+            clauses.append("UPPER(COALESCE(list_type, '')) = UPPER(:list_type)")
+            filter_params["list_type"] = list_type.strip()
+        if document_id is not None and document_id.strip():
+            clauses.append("(document_id = :document_id OR original_document_id = :document_id)")
+            filter_params["document_id"] = document_id.strip()
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        count_sql = f"SELECT COUNT(*) AS total_count FROM {view} {where_sql}"
+        count_rows = self._fetch_all(count_sql, filter_params, max_rows=1)
+        total_count = int(count_rows[0]["total_count"] or 0) if count_rows else 0
+
+        data_params = dict(filter_params)
+        data_params["limit_plus_one"] = page.limit + 1
+        data_params["offset"] = page.offset
+        data_sql = (
+            f"SELECT *, {rank_expr} FROM {view} {where_sql} "
+            f"ORDER BY {order_sql} "
+            "LIMIT :limit_plus_one OFFSET :offset"
+        )
+        rows = self._fetch_all(data_sql, data_params, max_rows=page.limit + 1)
+        has_more = len(rows) > page.limit
+        items = tuple(_row_to_batch_item(r) for r in rows[: page.limit])
+        return PaginatedResult(
+            items=items,
+            limit=page.limit,
+            offset=page.offset,
+            has_more=has_more,
+            total_count=total_count,
         )
 
     def get_analytics(self) -> AnalyticsSnapshot:
@@ -795,6 +1055,62 @@ class DatabricksRepository:
             silver_inserted_batches=r.get("silver_inserted_batches"),
             data_freshness_at=r.get("data_freshness_at"),
         )
+
+    def get_extraction_status_distributions(
+        self,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Return server-aggregated extraction-status counts for documents & batches."""
+        doc_view = self._settings.qualified_gold_view("document_search")
+        batch_view = self._settings.qualified_gold_view("batch_search")
+        params = {"max_rows": MAX_ANALYTICS_ROWS}
+
+        doc_rows = self._fetch_all(
+            f"SELECT COALESCE(extraction_status, 'UNKNOWN') AS status, is_synthetic, "
+            f"COUNT(*) AS record_count FROM {doc_view} "
+            "GROUP BY COALESCE(extraction_status, 'UNKNOWN'), is_synthetic "
+            "ORDER BY status, is_synthetic LIMIT :max_rows",
+            params,
+            max_rows=MAX_ANALYTICS_ROWS,
+        )
+        batch_rows = self._fetch_all(
+            f"SELECT COALESCE(extraction_status, 'UNKNOWN') AS status, is_synthetic, "
+            f"COUNT(*) AS record_count FROM {batch_view} "
+            "GROUP BY COALESCE(extraction_status, 'UNKNOWN'), is_synthetic "
+            "ORDER BY status, is_synthetic LIMIT :max_rows",
+            params,
+            max_rows=MAX_ANALYTICS_ROWS,
+        )
+        return doc_rows, batch_rows
+
+    def check_warehouse_connectivity(self) -> bool:
+        """Execute a bounded read-only `SELECT 1` probe (raises RepositoryError on failure)."""
+        rows = self._fetch_all("SELECT 1 AS ok", max_rows=1)
+        return bool(rows and rows[0].get("ok") == 1)
+
+    def check_gold_table_availability(self, view_name: str) -> str:
+        """Check whether an allowlisted Gold view exists and has rows.
+
+        Returns `'POPULATED'`, `'EMPTY'`, or `'MISSING'`. Raises other
+        `RepositoryError` instances so callers can report `'ERROR'` honestly.
+        """
+        from backend.repositories.exceptions import TableNotFoundError
+
+        allowed = {
+            "document_search",
+            "batch_search",
+            "agency_summary",
+            "category_summary",
+            "pipeline_health",
+            "source_summary",
+        }
+        if view_name not in allowed:
+            raise RepositoryConfigError(f"Unsupported Gold view name '{view_name}'.")
+        view = self._settings.qualified_gold_view(view_name)
+        try:
+            rows = self._fetch_all(f"SELECT 1 AS present FROM {view} LIMIT 1", max_rows=1)
+        except TableNotFoundError:
+            return "MISSING"
+        return "POPULATED" if rows else "EMPTY"
 
 
 @dataclass(frozen=True)
