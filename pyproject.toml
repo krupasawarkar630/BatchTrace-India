@@ -1,0 +1,12 @@
+[project]
+name = "batchtrace-india"
+version = "0.1.0"
+description = "Public regulatory medicine-document discovery and evidence platform (Milestone 1 foundation)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v"

@@ -1,0 +1,62 @@
+# Virtual environments
+.venv/
+venv/
+env/
+.virtualenv/
+ENV/
+
+# Python caches and compiled artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing, typing, and coverage caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.toml
+.streamlit/secrets.toml
+
+# Generated data and local runtime artifacts
+data/raw/
+data/processed/
+data/quarantine/
+data/exports/
+data/uploads/
+artifacts/
+*.log
+*.tmp
+*.sqlite
+*.sqlite3
+*.db
+*.duckdb
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

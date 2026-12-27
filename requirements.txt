@@ -1,0 +1,4 @@
+# Minimal dependencies required for Milestone 1 (Repository Foundation).
+# Additional ingestion, PDF, and Databricks dependencies will be added in later milestones.
+streamlit>=1.40,<2.0
+pytest>=8.0,<10.0
