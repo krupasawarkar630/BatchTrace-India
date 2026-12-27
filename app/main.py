@@ -17,7 +17,9 @@ from backend.core.config import (
     APP_TAGLINE,
     SCOPE_DISCLAIMER,
     AppMode,
+    ConfigurationError,
     load_config,
+    validate_config,
 )
 from backend.core.status import StatusState, get_service_status
 
@@ -43,7 +45,7 @@ def render_app() -> None:
 
     try:
         config = load_config()
-    except ValueError as exc:
+    except ConfigurationError as exc:
         st.error(f"Configuration error: {exc}")
         st.stop()
         return
@@ -54,13 +56,17 @@ def render_app() -> None:
     if status.mode is AppMode.DEMO:
         st.info(
             "Mode: **DEMO** — local mode with no Databricks connection. "
-            "No real regulatory records are loaded in Milestone 1."
+            "No real regulatory records are loaded yet."
         )
     else:
         st.warning(
             "Mode: **DATABRICKS** — integrated mode selected. "
             "This application will not silently fall back to synthetic DEMO data."
         )
+        try:
+            validate_config(config)
+        except ConfigurationError as exc:
+            st.error(str(exc))
 
     st.subheader("Service Status")
     for component in status.components:
@@ -69,8 +75,9 @@ def render_app() -> None:
 
     st.divider()
     st.caption(
-        "Milestone 1 (Repository Foundation): search, ingestion, batch extraction, "
-        "analytics, and Databricks integration are not implemented yet."
+        "Current build (Milestone 2 — Local Development Environment): "
+        "search, ingestion, batch extraction, analytics, and Databricks integration "
+        "are not implemented yet."
     )
 
 

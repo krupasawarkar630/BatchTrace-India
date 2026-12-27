@@ -68,20 +68,29 @@ def get_service_status(config: AppConfig) -> SystemStatus:
         )
     else:
         missing = config.missing_databricks_settings()
-        if missing:
-            missing_list = ", ".join(missing)
+        invalid = config.invalid_databricks_settings()
+        if missing or invalid:
+            issues: list[str] = []
+            if missing:
+                issues.append(
+                    f"Missing required environment variable(s): {', '.join(missing)}."
+                )
+            if invalid:
+                issues.append(
+                    f"Invalid or placeholder value(s) for: {', '.join(invalid)}."
+                )
             backend_status = ComponentStatus(
                 name="Data Backend",
                 state=StatusState.NOT_CONFIGURED,
                 detail=(
-                    "DATABRICKS mode selected, but required settings are missing. "
+                    "DATABRICKS mode selected, but required settings are missing or invalid. "
                     "Will not fall back to synthetic DEMO data."
                 ),
             )
             databricks_status = ComponentStatus(
                 name="Databricks Connection",
                 state=StatusState.NOT_CONFIGURED,
-                detail=f"Missing required environment variable(s): {missing_list}.",
+                detail=" ".join(issues),
             )
         else:
             backend_status = ComponentStatus(
