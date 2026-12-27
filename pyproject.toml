@@ -10,3 +10,6 @@ license = { text = "MIT" }
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-v"
+markers = [
+    "live_databricks: Optional live Databricks workspace tests requiring explicit opt-in via BATCHTRACE_LIVE_DATABRICKS_TEST=1.",
+]
