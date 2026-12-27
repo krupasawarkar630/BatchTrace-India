@@ -6,10 +6,12 @@ import pandas as pd
 import streamlit as st
 
 from app.components import (
+    altair_bar_chart,
+    altair_multi_tone_bar_chart,
     render_empty_state,
     render_error_panel,
     render_freshness_label,
-    render_metric_card,
+    render_metric_row,
     render_section_header,
     render_unavailable_state,
     safe_error_message,
@@ -57,31 +59,29 @@ def render_analytics_page(services: ServiceBundle) -> None:
             return
 
     render_freshness_label(report.data_freshness_at, is_synthetic=report.contains_synthetic)
-    st.markdown("")
 
-    k1, k2, k3, k4 = st.columns(4)
-    with k1:
-        render_metric_card("Total Documents", str(report.total_documents), f"Availability: {report.data_quality.availability}")
-    with k2:
-        render_metric_card("Total Batch Rows", str(report.total_batches), "Distinct batch records")
-    with k3:
-        pct = report.data_quality.missing_date_percentage
-        pct_txt = f"{pct}%" if pct is not None else "N/A"
-        render_metric_card(
-            "Missing Pub. Dates",
-            str(report.data_quality.missing_publication_date_count),
-            f"Share of documents: {pct_txt}",
-            tone="warn" if report.data_quality.missing_publication_date_count > 0 else "ok",
-        )
-    with k4:
-        epct = report.data_quality.extraction_failure_percentage
-        epct_txt = f"{epct}%" if epct is not None else "N/A"
-        render_metric_card(
-            "Extraction Failures",
-            str(report.data_quality.extraction_failure_count),
-            f"Share of documents: {epct_txt}",
-            tone="err" if report.data_quality.extraction_failure_count > 0 else "ok",
-        )
+    pct = report.data_quality.missing_date_percentage
+    pct_txt = f"{pct}%" if pct is not None else "N/A"
+    epct = report.data_quality.extraction_failure_percentage
+    epct_txt = f"{epct}%" if epct is not None else "N/A"
+    render_metric_row(
+        [
+            ("Total Documents", str(report.total_documents), f"Availability: {report.data_quality.availability}", "forest"),
+            ("Total Batch Rows", str(report.total_batches), "Distinct batch records", "gold"),
+            (
+                "Missing Pub. Dates",
+                str(report.data_quality.missing_publication_date_count),
+                f"Share of documents: {pct_txt}",
+                "clay" if report.data_quality.missing_publication_date_count > 0 else "sage",
+            ),
+            (
+                "Extraction Failures",
+                str(report.data_quality.extraction_failure_count),
+                f"Share of documents: {epct_txt}",
+                "clay" if report.data_quality.extraction_failure_count > 0 else "sage",
+            ),
+        ]
+    )
 
     if report.total_documents == 0 and report.total_batches == 0:
         render_empty_state(
@@ -90,24 +90,44 @@ def render_analytics_page(services: ServiceBundle) -> None:
         )
         return
 
-    c_left, c_right = st.columns(2)
+    c_left, c_right = st.columns(2, gap="medium")
     with c_left:
-        st.subheader("Documents by Agency")
-        if report.documents_by_agency:
-            df_ag = _metrics_df(report.documents_by_agency, label_col="Agency")
-            st.bar_chart(df_ag.set_index("Agency")["Count"], color="#1B5E63")
-            st.dataframe(df_ag, use_container_width=True, hide_index=True)
-        else:
-            render_empty_state("No agency data", "Agency summary returned zero rows.")
+        with st.container(border=True):
+            st.subheader("Documents by Agency")
+            if report.documents_by_agency:
+                df_ag = _metrics_df(report.documents_by_agency, label_col="Agency")
+                st.altair_chart(
+                    altair_multi_tone_bar_chart(
+                        df_ag,
+                        category_col="Agency",
+                        title="Indexed Document Share by Agency",
+                        horizontal=True,
+                        height=220,
+                    ),
+                    use_container_width=True,
+                )
+                st.dataframe(df_ag, use_container_width=True, hide_index=True)
+            else:
+                render_empty_state("No agency data", "Agency summary returned zero rows.")
 
     with c_right:
-        st.subheader("Documents by Category")
-        if report.documents_by_category:
-            df_cat = _metrics_df(report.documents_by_category, label_col="Category")
-            st.bar_chart(df_cat.set_index("Category")["Count"], color="#2E6A4F")
-            st.dataframe(df_cat, use_container_width=True, hide_index=True)
-        else:
-            render_empty_state("No category data", "Category summary returned zero rows.")
+        with st.container(border=True):
+            st.subheader("Documents by Category")
+            if report.documents_by_category:
+                df_cat = _metrics_df(report.documents_by_category, label_col="Category")
+                st.altair_chart(
+                    altair_multi_tone_bar_chart(
+                        df_cat,
+                        category_col="Category",
+                        title="Indexed Document Share by Category",
+                        horizontal=True,
+                        height=220,
+                    ),
+                    use_container_width=True,
+                )
+                st.dataframe(df_cat, use_container_width=True, hide_index=True)
+            else:
+                render_empty_state("No category data", "Category summary returned zero rows.")
 
     st.subheader("Documents by Publication Month / Year")
     st.caption(
@@ -117,7 +137,10 @@ def render_analytics_page(services: ServiceBundle) -> None:
     )
     if report.documents_by_month:
         df_m = _metrics_df(report.documents_by_month, label_col="Period")
-        st.bar_chart(df_m.set_index("Period")["Count"], color="#1B5E63")
+        st.altair_chart(
+            altair_bar_chart(df_m, category_col="Period", color="#657D9B", horizontal=False, height=220),
+            use_container_width=True,
+        )
         st.dataframe(df_m, use_container_width=True, hide_index=True)
     else:
         render_empty_state(
@@ -125,24 +148,44 @@ def render_analytics_page(services: ServiceBundle) -> None:
             "All indexed documents lack a valid publication date, so no month/year trend is plotted.",
         )
 
-    e_left, e_right = st.columns(2)
+    e_left, e_right = st.columns(2, gap="medium")
     with e_left:
-        st.subheader("Document Extraction Status")
-        if report.document_extraction_status:
-            df_ds = _metrics_df(report.document_extraction_status, label_col="Status")
-            st.bar_chart(df_ds.set_index("Status")["Count"], color="#1B5E63")
-            st.dataframe(df_ds, use_container_width=True, hide_index=True)
-        else:
-            render_empty_state("No document extraction status rows", "No distribution rows available.")
+        with st.container(border=True):
+            st.subheader("Document Extraction Status")
+            if report.document_extraction_status:
+                df_ds = _metrics_df(report.document_extraction_status, label_col="Status")
+                st.altair_chart(
+                    altair_multi_tone_bar_chart(
+                        df_ds,
+                        category_col="Status",
+                        title="Document Pipeline Outcomes",
+                        horizontal=False,
+                        height=215,
+                    ),
+                    use_container_width=True,
+                )
+                st.dataframe(df_ds, use_container_width=True, hide_index=True)
+            else:
+                render_empty_state("No document extraction status rows", "No distribution rows available.")
 
     with e_right:
-        st.subheader("Batch Extraction Status")
-        if report.batch_extraction_status:
-            df_bs = _metrics_df(report.batch_extraction_status, label_col="Status")
-            st.bar_chart(df_bs.set_index("Status")["Count"], color="#2E6A4F")
-            st.dataframe(df_bs, use_container_width=True, hide_index=True)
-        else:
-            render_empty_state("No batch extraction status rows", "No distribution rows available.")
+        with st.container(border=True):
+            st.subheader("Batch Extraction Status")
+            if report.batch_extraction_status:
+                df_bs = _metrics_df(report.batch_extraction_status, label_col="Status")
+                st.altair_chart(
+                    altair_multi_tone_bar_chart(
+                        df_bs,
+                        category_col="Status",
+                        title="Batch Table Extraction Outcomes",
+                        horizontal=False,
+                        height=215,
+                    ),
+                    use_container_width=True,
+                )
+                st.dataframe(df_bs, use_container_width=True, hide_index=True)
+            else:
+                render_empty_state("No batch extraction status rows", "No distribution rows available.")
 
     st.subheader("Source Coverage")
     if report.source_coverage:

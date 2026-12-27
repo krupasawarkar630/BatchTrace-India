@@ -9,8 +9,9 @@ from app.components import (
     infer_status_tone,
     render_error_panel,
     render_kv_panel,
-    render_metric_card,
+    render_metric_row,
     render_section_header,
+    render_stage_pipeline,
     render_status_badge,
     render_unavailable_state,
     safe_error_message,
@@ -45,26 +46,31 @@ def render_pipeline_monitor_page(services: ServiceBundle) -> None:
             render_error_panel("Pipeline health check failed", safe_error_message(exc))
             return
 
-    # 3 strictly independent dimensions.
+    # 3 strictly independent dimensions (equal-height grid).
     st.subheader("Core Health Dimensions")
-    d1, d2, d3 = st.columns(3)
-    for col, dim in zip(
-        (d1, d2, d3),
-        (
-            report.application_health,
-            report.warehouse_connectivity,
-            report.data_freshness,
-        ),
-    ):
-        with col:
-            render_metric_card(
-                dim.name,
-                dim.status,
-                dim.detail,
-                tone=infer_status_tone(dim.status),
+    render_metric_row(
+        [
+            (dim.name, dim.status, dim.detail, infer_status_tone(dim.status))
+            for dim in (
+                report.application_health,
+                report.warehouse_connectivity,
+                report.data_freshness,
             )
+        ]
+    )
 
-    st.markdown("")
+    # 4-stage visual pipeline flow backed strictly by actual reported counts.
+    st.subheader("Pipeline Stage Flow")
+    populated_gold = sum(1 for g in report.gold_tables if g.status == "POPULATED")
+    render_stage_pipeline(
+        [
+            ("Stage 01", "Source Ingestion", f"Run ID: {report.latest_run_id or 'Unavailable'}"),
+            ("Stage 02", "Bronze Raw", f"Input: {_fmt_opt_int(report.input_count)} | Accepted: {_fmt_opt_int(report.accepted_count)}"),
+            ("Stage 03", "Silver & Quarantine", f"Rejected: {_fmt_opt_int(report.rejected_count)} | Dup: {_fmt_opt_int(report.duplicate_count)}"),
+            ("Stage 04", "Gold Analytics", f"{populated_gold}/{len(report.gold_tables)} views populated"),
+        ]
+    )
+
     st.subheader("Latest Ingestion Run")
     render_kv_panel(
         [
@@ -81,37 +87,39 @@ def render_pipeline_monitor_page(services: ServiceBundle) -> None:
         title="Run Telemetry (missing values remain Unavailable, never zero)",
     )
 
-    c_left, c_right = st.columns(2)
+    c_left, c_right = st.columns(2, gap="medium")
     with c_left:
-        st.subheader("Gold View Availability")
-        gold_rows = [
-            {
-                "Gold View": t.view_name,
-                "Status": t.status,
-                "Detail": t.detail or "",
-            }
-            for t in report.gold_tables
-        ]
-        st.dataframe(pd.DataFrame(gold_rows), use_container_width=True, hide_index=True)
+        with st.container(border=True):
+            st.subheader("Gold View Availability")
+            gold_rows = [
+                {
+                    "Gold View": t.view_name,
+                    "Status": t.status,
+                    "Detail": t.detail or "Unavailable",
+                }
+                for t in report.gold_tables
+            ]
+            st.dataframe(pd.DataFrame(gold_rows), use_container_width=True, hide_index=True)
 
     with c_right:
-        st.subheader("Source Freshness")
-        if report.source_freshness:
-            sf_rows = [
-                {
-                    "Source ID": s.source_id,
-                    "Latest Retrieved": s.latest_retrieved_at or "Unavailable",
-                    "Status": s.status,
-                    "Synthetic": "Yes" if s.is_synthetic else "No",
-                }
-                for s in report.source_freshness
-            ]
-            st.dataframe(pd.DataFrame(sf_rows), use_container_width=True, hide_index=True)
-        else:
-            render_unavailable_state(
-                "No source freshness rows",
-                "No source summary timestamps were returned by the active backend.",
-            )
+        with st.container(border=True):
+            st.subheader("Source Freshness")
+            if report.source_freshness:
+                sf_rows = [
+                    {
+                        "Source ID": s.source_id,
+                        "Latest Retrieved": s.latest_retrieved_at or "Unavailable",
+                        "Status": s.status,
+                        "Synthetic": "Yes" if s.is_synthetic else "No",
+                    }
+                    for s in report.source_freshness
+                ]
+                st.dataframe(pd.DataFrame(sf_rows), use_container_width=True, hide_index=True)
+            else:
+                render_unavailable_state(
+                    "No source freshness rows",
+                    "No source summary timestamps were returned by the active backend.",
+                )
 
     st.subheader("Individual Check Outcomes")
     check_rows = [

@@ -6,10 +6,10 @@ import streamlit as st
 
 from app.components import (
     documents_to_dataframe,
+    render_document_card,
     render_empty_state,
     render_error_panel,
     render_section_header,
-    render_status_badge,
     render_unavailable_state,
     safe_error_message,
 )
@@ -92,13 +92,12 @@ def render_document_explorer_page(services: ServiceBundle) -> None:
         with r2c4:
             pub_to_val = st.date_input("Published To", value=None, key=KEY_DOC_TO)
 
-        r3c1, r3c2, r3c3 = st.columns([1.4, 1.0, 1.6])
+        r3c1, r3c2, r3c3 = st.columns([1.4, 1.0, 1.6], vertical_alignment="bottom")
         with r3c1:
             sort_val = st.selectbox("Sort Order", DOCUMENT_SORT_OPTIONS, key=KEY_DOC_SORT)
         with r3c2:
             page_size = st.selectbox("Rows / Page", (10, 25, 50), index=1, key=KEY_DOC_PAGE_SIZE)
         with r3c3:
-            st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
             b1, b2 = st.columns(2)
             with b1:
                 submitted = st.form_submit_button("Search Documents", type="primary", use_container_width=True)
@@ -213,42 +212,30 @@ def render_document_explorer_page(services: ServiceBundle) -> None:
                 )
                 st.caption(st.session_state.get("bt_doc_csv_note", ""))
 
-    st.dataframe(documents_to_dataframe(result.items), use_container_width=True, hide_index=True)
-
-    # Compact per-row expandable cards for narrow screens and direct evidence links.
-    st.markdown("#### Open Document Details")
+    # Structured Document Library cards for clean scanning and direct actions.
+    st.subheader("Document Library")
     for doc in result.items:
-        label = f"{doc.document_id} — {doc.title or 'Untitled'}"
-        with st.expander(label, expanded=False):
-            c1, c2 = st.columns([2.4, 1.0])
-            with c1:
-                st.markdown(
-                    f"**Agency:** {doc.agency or 'Unavailable'}  \n"
-                    f"**Category:** {doc.category or 'Unavailable'}  \n"
-                    f"**Source Document ID:** `{doc.source_document_id or 'Unavailable'}`  \n"
-                    f"**Published:** {doc.publication_date or 'Unavailable'} | **Pages:** {doc.page_count} | **Batches:** {doc.batch_record_count}"
-                )
-                if doc.text_snippet:
-                    st.caption(
-                        f"Indexed snippet (p. {doc.snippet_source_page or 'N/A'}): {doc.text_snippet}"
-                    )
-            with c2:
-                render_status_badge(doc.extraction_status)
-                st.markdown("")
-                st.button(
-                    "Open Details / Evidence",
-                    key=f"open_doc_{doc.document_id}",
-                    use_container_width=True,
-                    on_click=open_document_evidence,
-                    args=(doc.document_id, doc.snippet_source_page or 1),
-                )
-                st.button(
-                    "Search Batches in Doc",
-                    key=f"doc_to_batch_{doc.document_id}",
-                    use_container_width=True,
-                    on_click=open_batch_search,
-                    kwargs={"document_id": doc.document_id},
-                )
+        render_document_card(doc)
+        ac1, ac2, _spacer = st.columns([1.15, 1.15, 1.7])
+        with ac1:
+            st.button(
+                "Open Details / Evidence",
+                key=f"open_doc_{doc.document_id}",
+                use_container_width=True,
+                on_click=open_document_evidence,
+                args=(doc.document_id, doc.snippet_source_page or 1),
+            )
+        with ac2:
+            st.button(
+                "Search Batches in Doc",
+                key=f"doc_to_batch_{doc.document_id}",
+                use_container_width=True,
+                on_click=open_batch_search,
+                kwargs={"document_id": doc.document_id},
+            )
+
+    with st.expander("Tabular View (All Result Columns)", expanded=False):
+        st.dataframe(documents_to_dataframe(result.items), use_container_width=True, hide_index=True)
 
     # Pagination controls.
     p1, p2, p3 = st.columns([1.0, 2.0, 1.0])
@@ -259,7 +246,7 @@ def render_document_explorer_page(services: ServiceBundle) -> None:
     with p2:
         page_num = (result.offset // result.limit) + 1
         st.markdown(
-            f"<div style='text-align:center;padding-top:0.4rem;color:#4E5752;font-size:0.84rem;'>Page {page_num}</div>",
+            f"<div style='text-align:center;padding-top:0.4rem;color:#5A606D;font-size:0.84rem;'>Page {page_num}</div>",
             unsafe_allow_html=True,
         )
     with p3:

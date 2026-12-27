@@ -1,10 +1,16 @@
-"""Editorial design system tokens and CSS injection for BatchTrace India.
+"""Soft Editorial + Restrained Neo-Brutalist Design System V3.3.
 
-Design direction:
-- Warm ivory foundation with subtle paper surfaces and hairline rules.
-- Deep charcoal typography with serif headings and crisp tabular/monospace IDs.
-- Restrained regulatory teal accents with muted semantic tones.
-- High information density, clear hierarchy, no flashy gradients or animations.
+Approved Colour Palette:
+- Slate Blue:      #657D9B (primary brand accent, active nav, primary CTAs)
+- Mist Blue:       #A8B8CC (soft blue highlights & secondary series)
+- Soft Lavender:   #D5D5E8 (hero tint, subtle pastel accents, secondary series)
+- Warm Sand:       #E8E5DC (subtle dividers, secondary surfaces, warm borders)
+- Cloud White:     #F8F7F3 (light sidebar & outer page canvas)
+- Graphite:        #343943 (primary typography, selective 2px outlines, subtle shadows)
+- Soft Sage:       #A9B7A1 (healthy/verified/success accents)
+- Dusty Peach:     #D9B5A5 (warning/quarantine/soft peach accents)
+- Muted Champagne: #C5A16B (editorial details, pending/batch accents)
+- White:           #FFFFFF (cards, forms, evidence & reading surfaces)
 """
 
 from __future__ import annotations
@@ -12,57 +18,59 @@ from __future__ import annotations
 import streamlit as st
 
 TOKENS: dict[str, str] = {
-    "bg_canvas": "#F7F5F0",
-    "bg_surface": "#FFFFFF",
-    "bg_subtle": "#EFECE4",
-    "bg_sidebar": "#F1EEE7",
-    "text_primary": "#1F2421",
-    "text_secondary": "#4E5752",
-    "text_muted": "#68726C",
-    "border": "#D9D3C7",
-    "border_strong": "#BDB5A6",
-    "accent": "#1B5E63",
-    "accent_hover": "#15494D",
-    "accent_tint": "#E6F0F0",
-    "ok_text": "#235A40",
-    "ok_bg": "#E7F2EC",
-    "ok_border": "#B8D6C6",
-    "warn_text": "#7F490C",
-    "warn_bg": "#FBF3E4",
-    "warn_border": "#E3C996",
-    "err_text": "#7D2330",
-    "err_bg": "#F9ECEE",
-    "err_border": "#E0B6BC",
-    "info_text": "#1B4E53",
-    "info_bg": "#E8F1F2",
-    "info_border": "#B7D0D2",
-    "neutral_text": "#424B46",
-    "neutral_bg": "#ECEAE3",
-    "neutral_border": "#CEC9BD",
-    "radius_sm": "4px",
-    "radius_md": "6px",
+    "slate_blue": "#657D9B",
+    "slate_blue_dark": "#516885",
+    "mist_blue": "#A8B8CC",
+    "soft_lavender": "#D5D5E8",
+    "warm_sand": "#E8E5DC",
+    "cloud_white": "#F8F7F3",
+    "graphite": "#343943",
+    "text_secondary": "#5A606D",
+    "border": "#D8D4C9",
+    "soft_sage": "#A9B7A1",
+    "dusty_peach": "#D9B5A5",
+    "muted_champagne": "#C5A16B",
+    "white": "#FFFFFF",
+    "blue_tint": "#E9EFF6",
+    "lavender_tint": "#ECECF6",
+    "sage_tint": "#E8EFE5",
+    "peach_tint": "#F7ECE7",
+    "champagne_tint": "#F7F1E6",
+    "error": "#A64B4B",
+    "error_tint": "#F8EAEA",
+    "radius": "6px",
 }
 
 
 def build_css() -> str:
-    """Return the complete scoped stylesheet for BatchTrace India."""
+    """Return the consolidated V3.3 Soft Editorial + Restrained Neo-Brutalist stylesheet."""
     t = TOKENS
     return f"""
 <style>
   :root {{
-    --bt-canvas: {t["bg_canvas"]};
-    --bt-surface: {t["bg_surface"]};
-    --bt-subtle: {t["bg_subtle"]};
-    --bt-sidebar: {t["bg_sidebar"]};
-    --bt-ink: {t["text_primary"]};
+    --bt-slate: {t["slate_blue"]};
+    --bt-slate-dark: {t["slate_blue_dark"]};
+    --bt-mist: {t["mist_blue"]};
+    --bt-lavender: {t["soft_lavender"]};
+    --bt-sand: {t["warm_sand"]};
+    --bt-cloud: {t["cloud_white"]};
+    --bt-graphite: {t["graphite"]};
     --bt-ink-2: {t["text_secondary"]};
-    --bt-ink-3: {t["text_muted"]};
     --bt-border: {t["border"]};
-    --bt-border-strong: {t["border_strong"]};
-    --bt-accent: {t["accent"]};
-    --bt-accent-tint: {t["accent_tint"]};
-    --bt-radius-sm: {t["radius_sm"]};
-    --bt-radius-md: {t["radius_md"]};
+    --bt-sage: {t["soft_sage"]};
+    --bt-peach: {t["dusty_peach"]};
+    --bt-champagne: {t["muted_champagne"]};
+    --bt-white: {t["white"]};
+    --bt-blue-tint: {t["blue_tint"]};
+    --bt-lavender-tint: {t["lavender_tint"]};
+    --bt-sage-tint: {t["sage_tint"]};
+    --bt-peach-tint: {t["peach_tint"]};
+    --bt-champagne-tint: {t["champagne_tint"]};
+    --bt-error: {t["error"]};
+    --bt-error-tint: {t["error_tint"]};
+    --bt-radius: {t["radius"]};
+    --bt-shadow-sm: 2px 2px 0px rgba(52, 57, 67, 0.14);
+    --bt-shadow-md: 3px 3px 0px rgba(52, 57, 67, 0.16);
     --bt-serif: Georgia, "Times New Roman", Cambria, serif;
     --bt-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
     --bt-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -70,382 +78,802 @@ def build_css() -> str:
 
   html, body, [class*="css"] {{
     font-family: var(--bt-sans);
-    color: var(--bt-ink);
+    color: var(--bt-graphite);
   }}
 
-  .stApp {{
-    background-color: var(--bt-canvas);
+  .stApp,
+  [data-testid="stAppViewContainer"] {{
+    background-color: var(--bt-cloud);
   }}
 
-  .block-container {{
+  [data-testid="stHeader"] {{
+    background-color: var(--bt-cloud);
+    border-bottom: 1px solid var(--bt-sand);
+  }}
+
+  .block-container,
+  [data-testid="stMainBlockContainer"] {{
     max-width: 1240px;
-    padding-top: 1.5rem;
-    padding-bottom: 2.5rem;
+    padding: 2.6rem 2rem 2.75rem 2rem;
   }}
 
-  /* Sidebar styling */
+  /* =====================================================================
+     SIDEBAR — Light Cloud White rail (#F8F7F3) with Slate Blue active nav
+     ===================================================================== */
   section[data-testid="stSidebar"] {{
-    background-color: var(--bt-sidebar);
-    border-right: 1px solid var(--bt-border);
+    background-color: var(--bt-cloud);
+    border-right: 1px solid var(--bt-sand);
+    color: var(--bt-graphite);
   }}
 
+  section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+    padding: 0.4rem 0.75rem 0 0.75rem;
+    min-height: 1.75rem;
+    height: 1.75rem;
+    margin-bottom: 0;
+  }}
+
+  section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+    padding-top: 0.15rem;
+  }}
+
+  section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
   section[data-testid="stSidebar"] .block-container {{
-    padding-top: 1.25rem;
+    padding: 0.25rem 1rem 1.25rem 1rem;
+  }}
+
+  section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
+    gap: 0.35rem;
   }}
 
   .bt-brand {{
-    border-bottom: 1px solid var(--bt-border);
-    padding-bottom: 0.75rem;
-    margin-bottom: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+    padding: 0.15rem 0.15rem 0.9rem 0.15rem;
+    margin-bottom: 0.55rem;
+    border-bottom: 2px solid var(--bt-graphite);
+  }}
+
+  .bt-brand-logo {{
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    display: block;
+  }}
+
+  .bt-brand-text {{
+    min-width: 0;
   }}
 
   .bt-brand-title {{
     font-family: var(--bt-serif);
-    font-size: 1.32rem;
+    font-size: 1.22rem;
     font-weight: 700;
-    color: var(--bt-ink);
+    color: var(--bt-graphite);
     letter-spacing: -0.01em;
     margin: 0;
+    line-height: 1.15;
+  }}
+
+  .bt-brand-kicker {{
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--bt-slate);
+    margin: 0.18rem 0 0 0;
     line-height: 1.2;
   }}
 
-  .bt-brand-sub {{
-    font-size: 0.78rem;
-    color: var(--bt-ink-2);
-    margin: 0.25rem 0 0 0;
-    line-height: 1.35;
+  @keyframes bt-scan {{
+    0%, 100% {{ transform: translateY(0px); opacity: 0.35; }}
+    50%      {{ transform: translateY(14px); opacity: 0.95; }}
   }}
 
-  /* Sidebar radio navigation */
-  section[data-testid="stSidebar"] div[role="radiogroup"] {{
-    gap: 0.2rem;
+  @keyframes bt-pulse {{
+    0%, 100% {{ opacity: 0.55; }}
+    50%      {{ opacity: 1; }}
   }}
 
-  section[data-testid="stSidebar"] div[role="radiogroup"] > label {{
-    border: 1px solid transparent;
-    border-radius: var(--bt-radius-sm);
-    padding: 0.42rem 0.6rem;
+  .bt-svg-scan {{ animation: bt-scan 3.4s ease-in-out infinite; }}
+  .bt-svg-pulse {{ animation: bt-pulse 3.4s ease-in-out infinite; }}
+
+  @media (prefers-reduced-motion: reduce) {{
+    .bt-svg-scan,
+    .bt-svg-pulse {{
+      animation: none !important;
+    }}
+    .bt-card,
+    .bt-doc-card,
+    section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
+    section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {{
+      transition: none !important;
+    }}
+  }}
+
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {{
+    width: 100%;
+    min-height: 2.45rem;
+    height: 2.45rem;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    text-align: left;
+    border-radius: var(--bt-radius);
+    padding: 0 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }}
+
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] > div,
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] > div {{
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+  }}
+
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] p,
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p {{
     margin: 0;
-    background: transparent;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }}
 
-  section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
-    background-color: rgba(27, 94, 99, 0.06);
-    border-color: var(--bt-border);
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: var(--bt-graphite);
+    font-weight: 500;
+    box-shadow: none;
   }}
 
-  section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
-  section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
-    background-color: var(--bt-accent-tint);
-    border-color: #B4CDCF;
-    font-weight: 600;
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover {{
+    background-color: var(--bt-blue-tint);
+    border-color: var(--bt-mist);
+    color: var(--bt-graphite);
   }}
 
-  /* Persistent disclaimer strip */
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {{
+    background-color: var(--bt-slate);
+    border: 2px solid var(--bt-graphite);
+    color: var(--bt-white);
+    font-weight: 650;
+    box-shadow: var(--bt-shadow-sm);
+  }}
+
+  section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover {{
+    background-color: var(--bt-slate-dark);
+  }}
+
+  section[data-testid="stSidebar"] button:focus-visible {{
+    outline: 2px solid var(--bt-slate);
+    outline-offset: 2px;
+  }}
+
+  .bt-sidebar-env {{
+    margin-top: 1.15rem;
+    padding: 0.72rem 0.8rem;
+    background-color: var(--bt-sand);
+    border: 1px solid var(--bt-border);
+    border-radius: var(--bt-radius);
+    color: var(--bt-graphite);
+  }}
+
+  .bt-sidebar-env .bt-kv-key {{
+    color: var(--bt-ink-2);
+  }}
+
+  /* =====================================================================
+     TOP BANNERS, SOFT EDITORIAL HERO & SECTION HEADER
+     ===================================================================== */
   .bt-disclaimer {{
-    background-color: #F4EFE3;
-    border: 1px solid #D9CCB1;
-    border-left: 3px solid {t["warn_text"]};
-    border-radius: var(--bt-radius-sm);
-    padding: 0.62rem 0.9rem;
-    margin-bottom: 1.1rem;
-    font-size: 0.82rem;
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-left: 4px solid var(--bt-peach);
+    border-radius: var(--bt-radius);
+    padding: 0.58rem 0.9rem;
+    margin-bottom: 0.55rem;
+    font-size: 0.8rem;
     line-height: 1.45;
-    color: #3E3422;
+    color: var(--bt-graphite);
   }}
 
   .bt-disclaimer strong {{
-    color: {t["warn_text"]};
+    color: var(--bt-slate);
     text-transform: uppercase;
-    font-size: 0.72rem;
-    letter-spacing: 0.05em;
-    margin-right: 0.45rem;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    margin-right: 0.5rem;
   }}
 
-  /* Mode banners */
   .bt-mode-banner {{
-    border-radius: var(--bt-radius-sm);
-    padding: 0.58rem 0.9rem;
-    margin-bottom: 1.0rem;
-    font-size: 0.84rem;
+    border-radius: var(--bt-radius);
+    padding: 0.5rem 0.9rem;
+    margin-bottom: 1.05rem;
+    font-size: 0.81rem;
     line-height: 1.4;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.48rem;
     align-items: center;
+    border: 1px solid var(--bt-border);
   }}
 
   .bt-mode-demo {{
-    background-color: {t["warn_bg"]};
-    border: 1px solid {t["warn_border"]};
-    color: {t["warn_text"]};
+    background-color: var(--bt-champagne-tint);
+    border-color: var(--bt-champagne);
+    color: var(--bt-graphite);
   }}
 
   .bt-mode-dbx {{
-    background-color: {t["info_bg"]};
-    border: 1px solid {t["info_border"]};
-    color: {t["info_text"]};
+    background-color: var(--bt-blue-tint);
+    border-color: var(--bt-mist);
+    color: var(--bt-graphite);
   }}
 
-  /* Section headers */
   .bt-header {{
-    border-bottom: 1px solid var(--bt-border);
+    border-bottom: 2px solid var(--bt-graphite);
     padding-bottom: 0.65rem;
     margin-bottom: 1.1rem;
   }}
 
   .bt-eyebrow {{
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--bt-accent);
-    margin: 0 0 0.2rem 0;
+    color: var(--bt-slate);
+    margin: 0 0 0.22rem 0;
   }}
 
   .bt-title {{
     font-family: var(--bt-serif);
-    font-size: 1.75rem;
+    font-size: 1.88rem;
     font-weight: 700;
-    color: var(--bt-ink);
+    color: var(--bt-graphite);
     margin: 0;
-    line-height: 1.2;
+    line-height: 1.18;
     letter-spacing: -0.015em;
   }}
 
   .bt-subtitle {{
-    font-size: 0.9rem;
+    font-size: 0.89rem;
     color: var(--bt-ink-2);
-    margin: 0.3rem 0 0 0;
+    margin: 0.32rem 0 0 0;
     line-height: 1.45;
   }}
 
-  /* Metric cards */
-  .bt-card {{
-    background-color: var(--bt-surface);
+  /* Soft muted blue/lavender editorial hero with restrained neo-brutalist outline */
+  .bt-hero {{
+    background: linear-gradient(125deg, var(--bt-lavender) 0%, var(--bt-blue-tint) 62%, var(--bt-champagne-tint) 100%);
+    border: 2px solid var(--bt-graphite);
+    border-radius: var(--bt-radius);
+    padding: 1.25rem 1.45rem;
+    margin-bottom: 1.05rem;
+    box-shadow: var(--bt-shadow-md);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }}
+
+  .bt-hero-content {{
+    flex: 1 1 auto;
+    min-width: 0;
+  }}
+
+  .bt-hero-kicker {{
+    display: inline-block;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--bt-graphite);
+    background-color: rgba(255, 255, 255, 0.72);
+    border: 1px solid var(--bt-mist);
+    border-radius: 999px;
+    padding: 0.18rem 0.6rem;
+    margin: 0 0 0.55rem 0;
+  }}
+
+  .bt-hero-heading {{
+    font-family: var(--bt-serif);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--bt-graphite);
+    margin: 0 0 0.35rem 0;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }}
+
+  .bt-hero-body {{
+    font-size: 0.92rem;
+    line-height: 1.52;
+    color: var(--bt-ink-2);
+    margin: 0;
+    max-width: 68ch;
+  }}
+
+  .bt-hero-art {{
+    flex: 0 0 116px;
+    width: 116px;
+    height: 92px;
+    display: block;
+  }}
+
+  /* =====================================================================
+     NATIVE STREAMLIT SURFACES (White content surfaces on Cloud White)
+     ===================================================================== */
+  [data-testid="stMain"] [data-testid="stForm"],
+  [data-testid="stMain"] [data-testid="stExpander"] {{
+    background-color: var(--bt-white);
     border: 1px solid var(--bt-border);
-    border-top: 2px solid var(--bt-border-strong);
-    border-radius: var(--bt-radius-md);
-    padding: 0.85rem 1rem;
+    border-radius: var(--bt-radius);
+  }}
+
+  [data-testid="stMain"] [data-testid="stExpander"] summary {{
+    background-color: var(--bt-white);
+    color: var(--bt-graphite);
+  }}
+
+  [data-testid="stMain"] [data-baseweb="input"] > div,
+  [data-testid="stMain"] [data-baseweb="select"] > div {{
+    background-color: var(--bt-white);
+    border-color: var(--bt-border);
+    color: var(--bt-graphite);
+  }}
+
+  [data-testid="stMain"] [data-testid="stDataFrame"] {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: var(--bt-radius);
+    max-width: 100%;
+    overflow-x: auto;
+  }}
+
+  /* =====================================================================
+     DATA STUDIO KPI GRID — White cards, selective 2px outline, distinct accents
+     ===================================================================== */
+  .bt-kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.85rem;
+    margin: 0.45rem 0 0.95rem 0;
+    align-items: stretch;
+  }}
+
+  .bt-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-top: 4px solid var(--bt-slate);
+    border-radius: var(--bt-radius);
+    padding: 0.85rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     height: 100%;
+    box-shadow: var(--bt-shadow-sm);
+    transition: border-color 0.14s ease, transform 0.14s ease;
   }}
 
-  .bt-card-accent {{
-    border-top-color: var(--bt-accent);
+  .bt-card:hover {{
+    border-color: var(--bt-graphite);
+    transform: translateY(-1px);
   }}
 
-  .bt-card-ok {{
-    border-top-color: {t["ok_text"]};
-  }}
-
-  .bt-card-warn {{
-    border-top-color: {t["warn_text"]};
-  }}
-
-  .bt-card-err {{
-    border-top-color: {t["err_text"]};
-  }}
+  .bt-card-slate     {{ border-top-color: var(--bt-slate); border-color: var(--bt-graphite); }}
+  .bt-card-lavender  {{ border-top-color: var(--bt-lavender); }}
+  .bt-card-sage      {{ border-top-color: var(--bt-sage); }}
+  .bt-card-peach     {{ border-top-color: var(--bt-peach); }}
+  .bt-card-champagne {{ border-top-color: var(--bt-champagne); }}
+  .bt-card-mist      {{ border-top-color: var(--bt-mist); }}
+  .bt-card-error     {{ border-top-color: var(--bt-error); }}
+  .bt-card-sand      {{ border-top-color: var(--bt-border); background-color: var(--bt-cloud); }}
 
   .bt-card-label {{
-    font-size: 0.73rem;
-    font-weight: 600;
+    font-size: 0.67rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--bt-ink-3);
+    letter-spacing: 0.08em;
+    color: var(--bt-ink-2);
     margin-bottom: 0.32rem;
   }}
 
   .bt-card-value {{
     font-family: var(--bt-serif);
-    font-size: 1.55rem;
+    font-size: 1.44rem;
     font-weight: 700;
-    color: var(--bt-ink);
+    color: var(--bt-graphite);
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
     word-break: break-word;
   }}
 
   .bt-card-caption {{
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     color: var(--bt-ink-2);
-    margin-top: 0.3rem;
+    margin-top: 0.38rem;
     line-height: 1.35;
   }}
 
-  /* Badges */
+  /* =====================================================================
+     PIPELINE STAGE FLOW (Pipeline Monitor)
+     ===================================================================== */
+  .bt-stage-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem;
+    margin: 0.4rem 0 1rem 0;
+  }}
+
+  .bt-stage-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-left: 4px solid var(--bt-slate);
+    border-radius: var(--bt-radius);
+    padding: 0.75rem 0.9rem;
+    box-shadow: var(--bt-shadow-sm);
+  }}
+
+  .bt-stage-num {{
+    font-family: var(--bt-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--bt-slate);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.2rem;
+  }}
+
+  .bt-stage-title {{
+    font-family: var(--bt-serif);
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--bt-graphite);
+    margin-bottom: 0.25rem;
+  }}
+
+  .bt-stage-meta {{
+    font-size: 0.78rem;
+    color: var(--bt-ink-2);
+    line-height: 1.38;
+  }}
+
+  /* =====================================================================
+     DOCUMENT LIBRARY CARDS & BADGES
+     ===================================================================== */
+  .bt-doc-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-left: 4px solid var(--bt-slate);
+    border-radius: var(--bt-radius);
+    padding: 0.9rem 1.05rem;
+    margin-bottom: 0.55rem;
+    box-shadow: var(--bt-shadow-sm);
+    transition: border-color 0.12s ease;
+  }}
+
+  .bt-doc-card:hover {{
+    border-color: var(--bt-graphite);
+  }}
+
+  .bt-doc-title {{
+    font-family: var(--bt-serif);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--bt-graphite);
+    margin: 0 0 0.3rem 0;
+    line-height: 1.28;
+  }}
+
+  .bt-doc-meta {{
+    font-size: 0.81rem;
+    color: var(--bt-ink-2);
+    line-height: 1.45;
+    margin-bottom: 0.35rem;
+  }}
+
+  .bt-doc-snippet {{
+    font-size: 0.8rem;
+    color: var(--bt-graphite);
+    background-color: var(--bt-lavender-tint);
+    border-left: 3px solid var(--bt-slate);
+    padding: 0.38rem 0.65rem;
+    margin-top: 0.35rem;
+    border-radius: 3px;
+    line-height: 1.45;
+  }}
+
+  /* =====================================================================
+     BATCH SEARCH RESULT CARDS (Exact vs Partial visual distinction)
+     ===================================================================== */
+  .bt-batch-group-label {{
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--bt-graphite);
+    border-bottom: 2px solid var(--bt-sand);
+    padding-bottom: 0.3rem;
+    margin: 0.85rem 0 0.6rem 0;
+  }}
+
+  .bt-batch-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-left: 4px solid var(--bt-slate);
+    border-radius: var(--bt-radius);
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.55rem;
+    box-shadow: var(--bt-shadow-sm);
+  }}
+
+  .bt-batch-card-exact {{ border-left-color: var(--bt-slate); border-color: var(--bt-graphite); }}
+  .bt-batch-card-partial {{ border-left-color: var(--bt-lavender); }}
+  .bt-batch-card-filtered {{ border-left-color: var(--bt-champagne); }}
+
+  .bt-batch-header {{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.4rem 0.75rem;
+    margin-bottom: 0.45rem;
+  }}
+
+  .bt-batch-num {{
+    font-family: var(--bt-mono);
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--bt-slate-dark);
+  }}
+
+  .bt-batch-product {{
+    font-family: var(--bt-serif);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--bt-graphite);
+  }}
+
+  .bt-batch-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.45rem 0.9rem;
+    font-size: 0.8rem;
+  }}
+
+  /* =====================================================================
+     OVERVIEW HEALTH STRIP & SPLIT READER
+     ===================================================================== */
+  .bt-health-strip {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.65rem;
+    margin: 0.35rem 0 0.85rem 0;
+  }}
+
+  .bt-health-pill {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: var(--bt-radius);
+    padding: 0.65rem 0.82rem;
+    box-shadow: var(--bt-shadow-sm);
+  }}
+
+  .bt-reader-header {{
+    background-color: var(--bt-blue-tint);
+    border: 1px solid var(--bt-mist);
+    border-radius: var(--bt-radius);
+    padding: 0.55rem 0.8rem;
+    margin-bottom: 0.55rem;
+    font-size: 0.78rem;
+    color: var(--bt-ink-2);
+  }}
+
   .bt-badge {{
     display: inline-block;
     font-family: var(--bt-mono);
-    font-size: 0.69rem;
+    font-size: 0.67rem;
     font-weight: 600;
     letter-spacing: 0.03em;
     padding: 0.14rem 0.48rem;
     border-radius: 3px;
-    border: 1px solid {t["neutral_border"]};
-    background-color: {t["neutral_bg"]};
-    color: {t["neutral_text"]};
+    border: 1px solid var(--bt-border);
+    background-color: var(--bt-cloud);
+    color: var(--bt-graphite);
     white-space: nowrap;
     vertical-align: middle;
   }}
 
-  .bt-badge-ok {{
-    background-color: {t["ok_bg"]};
-    border-color: {t["ok_border"]};
-    color: {t["ok_text"]};
-  }}
-
-  .bt-badge-warn {{
-    background-color: {t["warn_bg"]};
-    border-color: {t["warn_border"]};
-    color: {t["warn_text"]};
-  }}
-
+  .bt-badge-ok {{ background-color: var(--bt-sage-tint); border-color: var(--bt-sage); color: #2D4729; }}
+  .bt-badge-warn {{ background-color: var(--bt-champagne-tint); border-color: var(--bt-champagne); color: #6B4D16; }}
+  .bt-badge-info {{ background-color: var(--bt-blue-tint); border-color: var(--bt-mist); color: #2D4259; }}
   .bt-badge-err {{
-    background-color: {t["err_bg"]};
-    border-color: {t["err_border"]};
-    color: {t["err_text"]};
+    background-color: var(--bt-error-tint);
+    border-color: var(--bt-error);
+    color: #6B2323;
   }}
 
-  .bt-badge-info {{
-    background-color: {t["info_bg"]};
-    border-color: {t["info_border"]};
-    color: {t["info_text"]};
-  }}
-
-  /* Content & evidence panels */
   .bt-panel {{
-    background-color: var(--bt-surface);
+    background-color: var(--bt-white);
     border: 1px solid var(--bt-border);
-    border-radius: var(--bt-radius-md);
+    border-radius: var(--bt-radius);
     padding: 0.95rem 1.05rem;
-    margin-bottom: 0.85rem;
+    margin-bottom: 0.9rem;
+    box-shadow: var(--bt-shadow-sm);
   }}
 
   .bt-panel-subtle {{
-    background-color: var(--bt-subtle);
+    background-color: var(--bt-cloud);
     border: 1px solid var(--bt-border);
-    border-radius: var(--bt-radius-md);
+    border-radius: var(--bt-radius);
     padding: 0.85rem 1rem;
-    margin-bottom: 0.85rem;
+    margin-bottom: 0.9rem;
   }}
 
   .bt-evidence-box {{
-    background-color: #FCFBFA;
-    border: 1px solid var(--bt-border);
-    border-left: 3px solid var(--bt-accent);
-    border-radius: var(--bt-radius-sm);
-    padding: 0.85rem 1rem;
+    background-color: var(--bt-white);
+    border: 2px solid var(--bt-graphite);
+    border-left: 4px solid var(--bt-slate);
+    border-radius: var(--bt-radius);
+    padding: 0.95rem 1.05rem;
     font-family: var(--bt-mono);
     font-size: 0.82rem;
-    line-height: 1.55;
-    color: var(--bt-ink);
+    line-height: 1.6;
+    color: var(--bt-graphite);
     white-space: pre-wrap;
     word-break: break-word;
+    box-shadow: var(--bt-shadow-sm);
   }}
 
   .bt-kv-grid {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 0.65rem 1.1rem;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 0.68rem 1.1rem;
     margin-top: 0.35rem;
   }}
 
   .bt-kv-key {{
-    font-size: 0.7rem;
-    font-weight: 600;
+    font-size: 0.67rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--bt-ink-3);
+    letter-spacing: 0.06em;
+    color: var(--bt-ink-2);
     margin-bottom: 0.1rem;
   }}
 
   .bt-kv-val {{
-    font-size: 0.86rem;
-    color: var(--bt-ink);
+    font-size: 0.85rem;
+    color: var(--bt-graphite);
     word-break: break-word;
   }}
 
   .bt-mono {{
     font-family: var(--bt-mono);
-    font-size: 0.83rem;
+    font-size: 0.82rem;
   }}
 
-  /* Empty / unavailable / error states */
   .bt-state-box {{
-    border: 1px dashed var(--bt-border-strong);
-    background-color: var(--bt-surface);
-    border-radius: var(--bt-radius-md);
-    padding: 1.05rem 1.15rem;
-    margin: 0.5rem 0 0.85rem 0;
+    border: 1px dashed var(--bt-border);
+    background-color: var(--bt-white);
+    border-radius: var(--bt-radius);
+    padding: 0.95rem 1.05rem;
+    margin: 0.45rem 0 0.85rem 0;
   }}
 
   .bt-state-error {{
     border-style: solid;
-    border-color: {t["err_border"]};
-    border-left: 3px solid {t["err_text"]};
-    background-color: {t["err_bg"]};
+    border-color: var(--bt-error);
+    border-left: 4px solid var(--bt-error);
+    background-color: var(--bt-error-tint);
   }}
 
   .bt-state-title {{
     font-weight: 650;
-    font-size: 0.92rem;
-    color: var(--bt-ink);
-    margin: 0 0 0.25rem 0;
+    font-size: 0.9rem;
+    color: var(--bt-graphite);
+    margin: 0 0 0.22rem 0;
   }}
 
-  .bt-state-error .bt-state-title {{
-    color: {t["err_text"]};
-  }}
+  .bt-state-error .bt-state-title {{ color: #6B2323; }}
 
   .bt-state-detail {{
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     color: var(--bt-ink-2);
     margin: 0;
     line-height: 1.45;
   }}
 
   .bt-freshness {{
-    font-size: 0.78rem;
-    color: var(--bt-ink-2);
-    background-color: var(--bt-subtle);
+    font-size: 0.77rem;
+    color: var(--bt-graphite);
+    background-color: var(--bt-white);
     border: 1px solid var(--bt-border);
-    border-radius: var(--bt-radius-sm);
-    padding: 0.28rem 0.6rem;
+    border-radius: var(--bt-radius);
+    padding: 0.26rem 0.6rem;
     display: inline-block;
+    margin: 0.25rem 0 0.85rem 0;
     font-variant-numeric: tabular-nums;
   }}
 
-  /* Compact buttons and inputs */
-  div.stButton > button {{
-    border-radius: var(--bt-radius-sm);
-    font-size: 0.84rem;
-    font-weight: 500;
+  .bt-section-gap {{
+    height: 0.55rem;
   }}
 
-  div.stDownloadButton > button {{
-    border-radius: var(--bt-radius-sm);
+  /* =====================================================================
+     MAIN CONTENT BUTTONS (Streamlit 1.69.0 stBaseButton-* selectors)
+     ===================================================================== */
+  [data-testid="stMain"] button[data-testid="stBaseButton-primary"] {{
+    background-color: var(--bt-slate);
+    color: var(--bt-white);
+    border: 2px solid var(--bt-graphite);
+    border-radius: var(--bt-radius);
     font-size: 0.84rem;
-    font-weight: 500;
+    font-weight: 600;
+    min-height: 2.35rem;
+    box-shadow: var(--bt-shadow-sm);
   }}
 
-  /* Responsive adjustment for narrower laptop screens */
+  [data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover {{
+    background-color: var(--bt-slate-dark);
+  }}
+
+  [data-testid="stMain"] button[data-testid="stBaseButton-secondary"],
+  [data-testid="stMain"] [data-testid="stDownloadButton"] button {{
+    background-color: var(--bt-white);
+    color: var(--bt-graphite);
+    border: 1px solid var(--bt-border);
+    border-radius: var(--bt-radius);
+    font-size: 0.84rem;
+    font-weight: 550;
+    min-height: 2.35rem;
+  }}
+
+  [data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover,
+  [data-testid="stMain"] [data-testid="stDownloadButton"] button:hover {{
+    background-color: var(--bt-blue-tint);
+    border-color: var(--bt-slate);
+  }}
+
+  [data-testid="stMain"] button:focus-visible {{
+    outline: 2px solid var(--bt-slate);
+    outline-offset: 2px;
+  }}
+
+  @media (max-width: 1280px) {{
+    .block-container,
+    [data-testid="stMainBlockContainer"] {{ padding: 1.75rem 1.5rem 2.5rem 1.5rem; }}
+  }}
+
+  @media (max-width: 1024px) {{
+    .block-container,
+    [data-testid="stMainBlockContainer"] {{ padding: 1.5rem 1.2rem 2.25rem 1.2rem; }}
+    .bt-kpi-grid {{ grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.7rem; }}
+  }}
+
   @media (max-width: 900px) {{
-    .block-container {{
-      padding-left: 1rem;
-      padding-right: 1rem;
-      padding-top: 1rem;
-    }}
-    .bt-title {{
-      font-size: 1.45rem;
-    }}
-    .bt-card-value {{
-      font-size: 1.3rem;
-    }}
+    .block-container,
+    [data-testid="stMainBlockContainer"] {{ padding: 1.15rem 0.9rem 2rem 0.9rem; }}
+    .bt-title {{ font-size: 1.45rem; }}
+    .bt-card-value {{ font-size: 1.22rem; }}
+    .bt-batch-grid {{ grid-template-columns: 1fr; }}
+    .bt-hero {{ flex-direction: column; align-items: flex-start; }}
+    .bt-hero-art {{ display: none; }}
   }}
 </style>
 """
 
 
 def inject_theme() -> None:
-    """Inject the BatchTrace India editorial CSS once per rerun."""
+    """Inject the BatchTrace India V3.3 Soft Editorial CSS once per rerun."""
     st.markdown(build_css(), unsafe_allow_html=True)

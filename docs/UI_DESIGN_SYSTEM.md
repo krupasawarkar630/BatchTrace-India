@@ -2,35 +2,34 @@
 
 > **Live Databricks execution status:** `NOT VERIFIED` — The UI has been tested locally against deterministic synthetic `DEMO` fixtures and mocked service bundles only. No live Databricks workspace queries have been executed.
 
-## 1. Design Direction
+## 1. Design Direction (Soft Editorial + Restrained Neo-Brutalist V3.3)
 
-BatchTrace India adopts a **modern editorial regulatory-intelligence aesthetic**:
+BatchTrace India combines **Soft Editorial Design** and **Restrained Neo-Brutalism** (selective 2px Graphite outlines and soft offset shadows) with **Modern Data Studio** Altair visualizations:
 
-- Calm, credible, information-dense layout built for reviewing regulatory documents, batch records, and provenance.
-- Warm ivory / off-white canvas with crisp white paper surfaces and hairline stone borders.
-- Deep charcoal typography using serif headings paired with clean system sans-serif UI text and monospace identifiers/batch numbers.
-- Restrained regulatory teal accent with muted semantic status tones (sage, amber, brick).
-- No decorative gradients, oversized hero banners, animations, or fabricated charts.
+- Cloud White (`#F8F7F3`) light sidebar and outer page canvas paired with White (`#FFFFFF`) cards, forms, and evidence reading surfaces.
+- Slate Blue (`#657D9B`) primary brand accent, active navigation state, and primary actions, complemented by Mist Blue (`#A8B8CC`), Soft Lavender (`#D5D5E8`), and Warm Sand (`#E8E5DC`).
+- Graphite (`#343943`) typography, selective 2px outlines, and subtle offset shadows (`2px 2px 0px rgba(52, 57, 67, 0.14)`).
+- Supporting accents: Soft Sage (`#A9B7A1`), Dusty Peach (`#D9B5A5`), and Muted Champagne (`#C5A16B`).
+- Animated inline SVG brand logo (`bt-svg-scan`, `bt-svg-pulse`) and Soft Lavender/Mist Blue hero illustration with `prefers-reduced-motion` support and zero external assets.
+- Distinct page layouts: Soft Lavender/Blue Hero + KPI strip + Compact Health Strip (Overview), Library Cards (Document Explorer), Precision Exact/Partial Batch Cards (Batch Search), Split-Screen Reader (Document Details / Evidence), Multi-Tone Altair Data Studio (Analytics), and 4-Stage Pipeline Flow (Pipeline Monitor).
 
 ## 2. Color & Typography Tokens
 
-Defined in [theme.py](file:///d:/batchtrace-india/app/styles/theme.py) and mirrored in [.streamlit/config.toml](file:///d:/batchtrace-india/.streamlit/config.toml):
+Defined in [theme.py](file:///d:/batchtrace-india/app/styles/theme.py):
 
 | Token | Value | Purpose |
 | --- | --- | --- |
-| `bg_canvas` | `#F7F5F0` | Warm ivory page foundation |
-| `bg_surface` | `#FFFFFF` | Paper cards, panels, forms |
-| `bg_subtle` | `#EFECE4` | Freshness chips and subtle provenance panels |
-| `bg_sidebar` | `#F1EEE7` | Persistent left navigation rail |
-| `text_primary` | `#1F2421` | Deep charcoal primary text & headings |
-| `text_secondary` | `#4E5752` | Body captions and metadata labels |
-| `text_muted` | `#68726C` | Micro-labels and unavailable placeholders |
-| `border` | `#D9D3C7` | Hairline rules and card borders |
-| `accent` | `#1B5E63` | Restrained regulatory teal |
-| `ok_text` / `ok_bg` | `#235A40` / `#E7F2EC` | Verified, healthy, extracted, accepted |
-| `warn_text` / `warn_bg` | `#7F490C` / `#FBF3E4` | DEMO/synthetic, unverified, empty, unknown |
-| `err_text` / `err_bg` | `#7D2330` / `#F9ECEE` | Failed, missing, unavailable, rejected |
-| `info_text` / `info_bg` | `#1B4E53` / `#E8F1F2` | DATABRICKS mode and provenance origin tags |
+| `slate_blue` | `#657D9B` | Primary brand accent, active nav, primary CTAs |
+| `mist_blue` | `#A8B8CC` | Soft blue highlights and secondary series |
+| `soft_lavender` | `#D5D5E8` | Hero gradient tint, pastel card accents, secondary series |
+| `warm_sand` | `#E8E5DC` | Subtle dividers, sidebar environment card, warm borders |
+| `cloud_white` | `#F8F7F3` | Light sidebar rail and outer page canvas |
+| `graphite` | `#343943` | Primary typography, selective 2px outlines, subtle shadows |
+| `text_secondary` | `#5A606D` | Captions and metadata labels |
+| `soft_sage` | `#A9B7A1` | Healthy, verified, and success accents |
+| `dusty_peach` | `#D9B5A5` | Warning, quarantine, and disclaimer accents |
+| `muted_champagne` | `#C5A16B` | Editorial details and pending/batch highlights |
+| `white` | `#FFFFFF` | Cards, forms, tables, and evidence reading surfaces |
 
 Typography:
 - **Headings / KPI values:** `Georgia, "Times New Roman", Cambria, serif` (`font-variant-numeric: tabular-nums`)

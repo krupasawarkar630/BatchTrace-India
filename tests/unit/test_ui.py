@@ -84,13 +84,24 @@ def test_app_main_file_starts_cleanly_in_demo_mode(monkeypatch: pytest.MonkeyPat
     assert UI_SCOPE_DISCLAIMER in md
     assert "DEMO MODE" in md
     assert "SYNTHETIC DATA" in md
-    assert len(at.sidebar.radio) == 1
-    assert tuple(at.sidebar.radio[0].options) == NAV_SECTIONS
+    assert len(at.sidebar.radio) == 0
+    assert tuple(b.label for b in at.sidebar.button) == NAV_SECTIONS
     # Overview pulls real DEMO counts from AnalyticsService (3 docs, 5 batches).
     assert "Indexed Documents" in md
     assert ">3<" in md
     assert "Batch Records" in md
     assert ">5<" in md
+
+
+def test_sidebar_navigation_button_switches_section() -> None:
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at = _run_with_config(cfg, nav=NAV_OVERVIEW)
+    assert not at.exception
+    doc_nav = next(b for b in at.sidebar.button if b.label == NAV_DOCUMENTS)
+    doc_nav.click().run()
+    assert not at.exception
+    assert at.session_state[KEY_NAV] == NAV_DOCUMENTS
+    assert "Document Explorer" in _markdown_text(at)
 
 
 def test_no_auto_multipage_scripts_in_app_pages_and_sidebar_nav_disabled() -> None:
@@ -136,14 +147,14 @@ def test_document_explorer_search_and_empty_results() -> None:
 
     # Search for an existing synthetic document.
     at.text_input[0].set_value("demo_doc_001")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     assert len(at.dataframe) >= 1
     assert at.dataframe[0].value.iloc[0]["Document ID"] == "demo_doc_001"
 
     # Search for a non-existent term -> honest empty state.
     at.text_input[0].set_value("zzz_no_such_document_zzz")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     assert "No matching documents found" in _markdown_text(at)
 
@@ -154,7 +165,7 @@ def test_batch_search_preserves_distinct_manufacturers_and_documents() -> None:
     assert not at.exception
 
     at.text_input[0].set_value("SYN-402")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     assert len(at.dataframe) >= 1
     df = at.dataframe[0].value
@@ -303,7 +314,7 @@ def test_overview_quick_batch_lookup_navigates_to_batch_search() -> None:
     assert not at.exception
 
     at.text_input[0].set_value("SYN-402")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     assert at.session_state[KEY_NAV] == NAV_BATCHES
     assert len(at.dataframe) >= 1
@@ -318,7 +329,7 @@ def test_document_explorer_filters_sort_reset_and_open_evidence() -> None:
     # Filter by agency + sort title_asc.
     at.text_input[1].set_value("Synthetic Demo Agency")
     at.selectbox[2].select("title_asc")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     df = at.dataframe[0].value
     assert len(df) == 2
@@ -357,7 +368,7 @@ def test_document_explorer_backend_failure_shows_safe_error() -> None:
     cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DATABRICKS)
     at = _run_with_config(cfg, services=bundle, nav=NAV_DOCUMENTS)
     at.text_input[0].set_value("paracetamol")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     md = _markdown_text(at)
     assert "Document search failed" in md
@@ -608,7 +619,7 @@ def test_csv_export_in_ui_uses_export_service_and_clears_on_filter_change() -> N
     cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
     at = _run_with_config(cfg, nav=NAV_BATCHES)
     at.text_input[0].set_value("SYN-402")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
 
     prep_btn = next(b for b in at.button if b.label == "Prepare Filtered CSV")
@@ -621,7 +632,7 @@ def test_csv_export_in_ui_uses_export_service_and_clears_on_filter_change() -> N
 
     # Changing filter clears stale CSV payload.
     at.text_input[0].set_value("DM-77/08")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     assert "bt_batch_csv_payload" not in at.session_state
 
@@ -715,7 +726,7 @@ def test_document_explorer_pagination_preserves_filters_and_prunes_stale_selecti
         },
     )
     at.text_input[1].set_value("Synthetic Demo Agency")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     # Stale selection not in results is pruned automatically.
     assert at.session_state[KEY_SELECTED_DOC_ID] is None
@@ -738,11 +749,106 @@ def test_ui_renders_permission_denied_safely_without_leaking_details() -> None:
     cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DATABRICKS)
     at = _run_with_config(cfg, services=bundle, nav=NAV_DOCUMENTS)
     at.text_input[0].set_value("alert")
-    at.button[0].click().run()
+    at.main.button[0].click().run()
     assert not at.exception
     md = _markdown_text(at)
     assert "Document search failed" in md
     assert "Databricks authentication or access authorization failed" in md
     assert "sp-9999" not in md
+
+
+def test_v3_brand_svg_reduced_motion_and_pipeline_stage_flow() -> None:
+    from app.styles.theme import TOKENS, build_css
+
+    css = build_css()
+    assert "prefers-reduced-motion: reduce" in css
+    assert "bt-svg-scan" in css
+    assert TOKENS["slate_blue"] == "#657D9B"
+    assert TOKENS["cloud_white"] == "#F8F7F3"
+    assert TOKENS["graphite"] == "#343943"
+    assert "#657D9B" in css
+    assert "#F8F7F3" in css
+    assert "#D5D5E8" in css
+    assert "#4A1F2B" not in css
+    assert "#243B36" not in css
+
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at_ov = _run_with_config(cfg, nav=NAV_OVERVIEW)
+    assert not at_ov.exception
+    md_ov = _markdown_text(at_ov)
+    assert "bt-brand-logo" in md_ov
+    assert "REGULATORY INTELLIGENCE" in md_ov
+    assert "bt-hero" in md_ov
+    assert "bt-hero-art" in md_ov
+
+    at_pm = _run_with_config(cfg, nav=NAV_PIPELINE)
+    assert not at_pm.exception
+    md_pm = _markdown_text(at_pm)
+    assert "Stage 01" in md_pm
+    assert "Stage 04" in md_pm
+
+
+def test_v31_streamlit_169_css_selectors_and_no_legacy_main_button() -> None:
+    from app.styles.theme import build_css
+
+    css = build_css()
+    assert '[data-testid="stAppViewContainer"]' in css
+    assert '[data-testid="stMainBlockContainer"]' in css
+    assert '[data-testid="stSidebarContent"]' in css
+    assert 'button[data-testid="stBaseButton-primary"]' in css
+    assert 'button[data-testid="stBaseButton-secondary"]' in css
+    assert '[data-testid="stForm"]' in css
+    assert '[data-testid="stExpander"]' in css
+    assert "div.stButton" not in css
+
+
+def test_v31_document_explorer_renders_document_cards() -> None:
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at = _run_with_config(cfg, nav=NAV_DOCUMENTS)
+    at.text_input[0].set_value("demo_doc_001")
+    at.main.button[0].click().run()
+    assert not at.exception
+    md = _markdown_text(at)
+    assert 'class="bt-doc-card"' in md
+    assert 'class="bt-doc-title"' in md
+    assert "demo_doc_001" in md
+
+
+def test_v31_batch_search_renders_distinct_exact_and_partial_cards() -> None:
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at = _run_with_config(cfg, nav=NAV_BATCHES)
+    at.text_input[0].set_value("SYN-402")
+    at.main.button[0].click().run()
+    assert not at.exception
+    md = _markdown_text(at)
+    assert 'class="bt-batch-card bt-batch-card-exact"' in md
+    assert 'class="bt-batch-card bt-batch-card-partial"' in md
+    assert "Exact Normalized Matches" in md
+    assert "Partial Matches" in md
+    assert "Synthetic Alpha Pharma" in md
+    assert "Synthetic Beta Labs" in md
+
+
+def test_v31_overview_health_strip_and_evidence_reader_header() -> None:
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at_ov = _run_with_config(cfg, nav=NAV_OVERVIEW)
+    assert not at_ov.exception
+    md_ov = _markdown_text(at_ov)
+    assert 'class="bt-health-strip"' in md_ov
+    assert 'class="bt-health-pill"' in md_ov
+
+    at_ev = _run_with_config(
+        cfg,
+        nav=NAV_EVIDENCE,
+        extra_state={
+            KEY_SELECTED_DOC_ID: "demo_doc_001",
+            KEY_EVIDENCE_MODE: "document",
+        },
+    )
+    assert not at_ev.exception
+    md_ev = _markdown_text(at_ev)
+    assert 'class="bt-reader-header"' in md_ev
+    assert 'class="bt-evidence-box"' in md_ev
+    assert "Page 1 of" in md_ev
 
 

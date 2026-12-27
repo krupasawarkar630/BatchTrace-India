@@ -6,14 +6,16 @@ import pandas as pd
 import streamlit as st
 
 from app.components import (
+    altair_bar_chart,
     infer_status_tone,
+    render_compact_health_strip,
+    render_editorial_hero,
     render_empty_state,
     render_error_panel,
     render_freshness_label,
     render_kv_panel,
-    render_metric_card,
+    render_metric_row,
     render_section_header,
-    render_status_badge,
     render_unavailable_state,
     safe_error_message,
 )
@@ -53,14 +55,15 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
         eyebrow="BatchTrace India",
     )
 
-    st.markdown(
-        "BatchTrace India indexes permitted public regulatory notices, extracts page-level text "
-        "and batch table rows with provenance, and links every finding back to its recorded source."
+    render_editorial_hero(
+        "Regulatory Intelligence Platform",
+        "Public records. Traceable evidence. Reliable discovery — indexed from permitted regulatory notices with page-level provenance.",
+        heading="BatchTrace India",
     )
 
     # Quick navigation & dedicated Batch Search entry point.
     with st.form("overview_quick_batch_form", border=True):
-        qb1, qb2 = st.columns([2.6, 1.0])
+        qb1, qb2 = st.columns([2.6, 1.0], vertical_alignment="bottom")
         with qb1:
             quick_batch = st.text_input(
                 "Quick Batch-Number Lookup",
@@ -68,7 +71,6 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
                 placeholder="Enter exact or partial batch number (e.g. SYN-402)...",
             )
         with qb2:
-            st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
             quick_submit = st.form_submit_button(
                 "Search Batch Number",
                 type="primary",
@@ -116,8 +118,6 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
             args=(NAV_PIPELINE,),
         )
 
-    st.markdown("")
-
     if not services.is_available or services.analytics is None or services.pipeline_health is None:
         render_unavailable_state(
             "Data backend unavailable",
@@ -141,78 +141,61 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
         except Exception as exc:
             health_err = safe_error_message(exc)
 
-    # Top KPI row (never hardcoded; shows Unavailable on error).
-    k1, k2, k3, k4, k5 = st.columns(5)
-    with k1:
-        mode_tone = "warn" if config.mode is AppMode.DEMO else "accent"
-        mode_caption = (
-            "Synthetic fixtures only"
-            if config.mode is AppMode.DEMO
-            else "Databricks SQL repo"
+    # Top KPI row (equal-height CSS grid with distinct pastel/slate accents; never hardcoded).
+    kpi_cards: list[tuple[str, str, str | None, str]] = [
+        (
+            "Data Mode",
+            config.mode.value,
+            "Synthetic fixtures only" if config.mode is AppMode.DEMO else "Databricks SQL repo",
+            "champagne" if config.mode is AppMode.DEMO else "slate",
+        ),
+    ]
+    if analytics_report is not None:
+        kpi_cards.extend(
+            [
+                (
+                    "Indexed Documents",
+                    str(analytics_report.total_documents),
+                    "Synthetic demo documents" if analytics_report.contains_synthetic else "Indexed canonical documents",
+                    "slate" if analytics_report.total_documents > 0 else "peach",
+                ),
+                (
+                    "Represented Sources",
+                    str(len(analytics_report.source_coverage)),
+                    "Sources in Gold summary",
+                    "lavender" if analytics_report.source_coverage else "peach",
+                ),
+                (
+                    "Batch Records",
+                    str(analytics_report.total_batches),
+                    "Synthetic demo batch rows" if analytics_report.contains_synthetic else "Indexed batch-level rows",
+                    "sage" if analytics_report.total_batches > 0 else "peach",
+                ),
+            ]
         )
-        render_metric_card("Data Mode", config.mode.value, mode_caption, tone=mode_tone)
+    else:
+        kpi_cards.extend(
+            [
+                ("Indexed Documents", "Unavailable", "Analytics query failed", "peach"),
+                ("Represented Sources", "Unavailable", "Analytics query failed", "peach"),
+                ("Batch Records", "Unavailable", "Analytics query failed", "peach"),
+            ]
+        )
 
-    with k2:
-        if analytics_report is not None:
-            doc_cap = (
-                "Synthetic demo documents"
-                if analytics_report.contains_synthetic
-                else "Indexed canonical documents"
-            )
-            render_metric_card(
-                "Indexed Documents",
-                str(analytics_report.total_documents),
-                doc_cap,
-                tone="accent" if analytics_report.total_documents > 0 else "warn",
-            )
-        else:
-            render_metric_card("Indexed Documents", "Unavailable", "Analytics query failed", tone="err")
-
-    with k3:
-        if analytics_report is not None:
-            render_metric_card(
-                "Represented Sources",
-                str(len(analytics_report.source_coverage)),
-                "Sources in Gold summary",
-                tone="accent" if analytics_report.source_coverage else "warn",
-            )
-        else:
-            render_metric_card("Represented Sources", "Unavailable", "Analytics query failed", tone="err")
-
-    with k4:
-        if analytics_report is not None:
-            batch_cap = (
-                "Synthetic demo batch rows"
-                if analytics_report.contains_synthetic
-                else "Indexed batch-level rows"
-            )
-            render_metric_card(
-                "Batch Records",
-                str(analytics_report.total_batches),
-                batch_cap,
-                tone="accent" if analytics_report.total_batches > 0 else "warn",
-            )
-        else:
-            render_metric_card("Batch Records", "Unavailable", "Analytics query failed", tone="err")
-
-    with k5:
-        if health_report is not None:
-            run_status = health_report.run_status
-            run_cap = (
-                f"Latest run: {health_report.latest_run_id}"
-                if health_report.latest_run_id
-                else "No pipeline run recorded"
-            )
-            render_metric_card(
+    if health_report is not None:
+        kpi_cards.append(
+            (
                 "Pipeline Status",
-                run_status,
-                run_cap,
-                tone=infer_status_tone(run_status),
+                health_report.run_status,
+                f"Latest run: {health_report.latest_run_id}" if health_report.latest_run_id else "No pipeline run recorded",
+                infer_status_tone(health_report.run_status),
             )
-        else:
-            render_metric_card("Pipeline Status", "Unavailable", "Health query failed", tone="err")
+        )
+    else:
+        kpi_cards.append(("Pipeline Status", "Unavailable", "Health query failed", "clay"))
 
-    st.markdown("")
+    render_metric_row(kpi_cards)
+
     freshness_ts = (
         analytics_report.data_freshness_at
         if (analytics_report and analytics_report.data_freshness_at)
@@ -269,26 +252,34 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
             )
 
     # Agency & Category charts from actual AnalyticsService data.
-    c1, c2 = st.columns(2)
+    c1, c2 = st.columns(2, gap="medium")
     with c1:
-        st.subheader("Documents by Agency")
-        if analytics_report is None:
-            render_unavailable_state("Agency chart unavailable", "Analytics query failed.")
-        elif not analytics_report.documents_by_agency:
-            render_empty_state("No agency data", "No indexed documents available to chart.")
-        else:
-            df_ag = _chart_df(analytics_report.documents_by_agency, label_col="Agency")
-            st.bar_chart(df_ag.set_index("Agency")["Count"], color="#1B5E63")
+        with st.container(border=True):
+            st.subheader("Documents by Agency")
+            if analytics_report is None:
+                render_unavailable_state("Agency chart unavailable", "Analytics query failed.")
+            elif not analytics_report.documents_by_agency:
+                render_empty_state("No agency data", "No indexed documents available to chart.")
+            else:
+                df_ag = _chart_df(analytics_report.documents_by_agency, label_col="Agency")
+                st.altair_chart(
+                    altair_bar_chart(df_ag, category_col="Agency", color="#657D9B", horizontal=True, height=200),
+                    use_container_width=True,
+                )
 
     with c2:
-        st.subheader("Documents by Category")
-        if analytics_report is None:
-            render_unavailable_state("Category chart unavailable", "Analytics query failed.")
-        elif not analytics_report.documents_by_category:
-            render_empty_state("No category data", "No indexed documents available to chart.")
-        else:
-            df_cat = _chart_df(analytics_report.documents_by_category, label_col="Category")
-            st.bar_chart(df_cat.set_index("Category")["Count"], color="#2E6A4F")
+        with st.container(border=True):
+            st.subheader("Documents by Category")
+            if analytics_report is None:
+                render_unavailable_state("Category chart unavailable", "Analytics query failed.")
+            elif not analytics_report.documents_by_category:
+                render_empty_state("No category data", "No indexed documents available to chart.")
+            else:
+                df_cat = _chart_df(analytics_report.documents_by_category, label_col="Category")
+                st.altair_chart(
+                    altair_bar_chart(df_cat, category_col="Category", color="#9E9EC4", horizontal=True, height=200),
+                    use_container_width=True,
+                )
 
     # Extraction status summaries & publication periods.
     e1, e2, e3 = st.columns(3)
@@ -338,55 +329,50 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
                 f"Excluded (missing date): {analytics_report.excluded_missing_date_count}"
             )
 
-    # Source coverage & health dimensions.
-    left, right = st.columns([1.35, 1.0])
-    with left:
-        st.subheader("Source Coverage")
-        if analytics_report is None:
-            render_unavailable_state(
-                "Source coverage unavailable",
-                "Unable to query source summary metrics from the active backend.",
-            )
-        elif not analytics_report.source_coverage:
-            render_empty_state(
-                "No sources indexed yet",
-                "The source summary view returned zero rows. Absence of records does not imply safety or approval.",
-            )
-        else:
-            src_rows = [
-                {
-                    "Source ID": s.source_id,
-                    "Verification": s.source_verification_status or "UNKNOWN",
-                    "Documents": s.document_count,
-                    "Batches": s.batch_record_count,
-                    "Extraction Failures": s.extraction_failure_count,
-                    "Latest Retrieved": s.latest_retrieved_at or "Unavailable",
-                    "Synthetic": "Yes" if s.is_synthetic else "No",
-                }
-                for s in analytics_report.source_coverage
-            ]
-            st.dataframe(pd.DataFrame(src_rows), use_container_width=True, hide_index=True)
+    # Source coverage & compact health strip.
+    st.subheader("Source Coverage")
+    if analytics_report is None:
+        render_unavailable_state(
+            "Source coverage unavailable",
+            "Unable to query source summary metrics from the active backend.",
+        )
+    elif not analytics_report.source_coverage:
+        render_empty_state(
+            "No sources indexed yet",
+            "The source summary view returned zero rows. Absence of records does not imply safety or approval.",
+        )
+    else:
+        src_rows = [
+            {
+                "Source ID": s.source_id,
+                "Verification": s.source_verification_status or "UNKNOWN",
+                "Documents": s.document_count,
+                "Batches": s.batch_record_count,
+                "Extraction Failures": s.extraction_failure_count,
+                "Latest Retrieved": s.latest_retrieved_at or "Unavailable",
+                "Synthetic": "Yes" if s.is_synthetic else "No",
+            }
+            for s in analytics_report.source_coverage
+        ]
+        st.dataframe(pd.DataFrame(src_rows), use_container_width=True, hide_index=True)
 
-    with right:
-        st.subheader("Health Dimensions")
-        if health_report is None:
-            render_unavailable_state(
-                "Health dimensions unavailable",
-                "Unable to query operational health status.",
-            )
-        else:
-            for dim in (
-                health_report.application_health,
-                health_report.warehouse_connectivity,
-                health_report.data_freshness,
-            ):
-                with st.container(border=True):
-                    hc1, hc2 = st.columns([1.4, 1.0])
-                    with hc1:
-                        st.markdown(f"**{dim.name}**")
-                    with hc2:
-                        render_status_badge(dim.status)
-                    st.caption(dim.detail)
+    st.subheader("Operational Health Strip")
+    if health_report is None:
+        render_unavailable_state(
+            "Health dimensions unavailable",
+            "Unable to query operational health status.",
+        )
+    else:
+        render_compact_health_strip(
+            [
+                (dim.name, dim.status, dim.detail)
+                for dim in (
+                    health_report.application_health,
+                    health_report.warehouse_connectivity,
+                    health_report.data_freshness,
+                )
+            ]
+        )
 
     if analytics_report is not None:
         st.caption(analytics_report.indexed_scope_notice)

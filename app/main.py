@@ -1,4 +1,4 @@
-"""BatchTrace India — Streamlit UI entry point (Prompt 16 Design System)."""
+"""BatchTrace India — Streamlit UI entry point (Soft Neo-Brutalism + Editorial Minimalism)."""
 
 from __future__ import annotations
 
@@ -14,18 +14,11 @@ if str(PROJECT_ROOT) not in sys.path:
 import streamlit as st
 
 from app.components import (
+    render_brand_header,
     render_disclaimer,
     render_error_panel,
     render_mode_banner,
     status_badge_html,
-)
-from app.views import (
-    render_analytics_page,
-    render_batch_search_page,
-    render_document_details_page,
-    render_document_explorer_page,
-    render_overview_page,
-    render_pipeline_monitor_page,
 )
 from app.state import (
     KEY_NAV,
@@ -39,11 +32,19 @@ from app.state import (
     ServiceBundle,
     build_service_bundle,
     init_session_state,
+    navigate_to,
 )
 from app.styles import inject_theme
+from app.views import (
+    render_analytics_page,
+    render_batch_search_page,
+    render_document_details_page,
+    render_document_explorer_page,
+    render_overview_page,
+    render_pipeline_monitor_page,
+)
 from backend.core.config import (
     APP_NAME,
-    APP_TAGLINE,
     AppConfig,
     AppMode,
     ConfigurationError,
@@ -51,51 +52,56 @@ from backend.core.config import (
     validate_config,
 )
 
+_NAV_ICONS: dict[str, str] = {
+    NAV_OVERVIEW: ":material/space_dashboard:",
+    NAV_DOCUMENTS: ":material/find_in_page:",
+    NAV_BATCHES: ":material/qr_code_scanner:",
+    NAV_EVIDENCE: ":material/fact_check:",
+    NAV_ANALYTICS: ":material/insights:",
+    NAV_PIPELINE: ":material/monitoring:",
+}
+
 
 def _render_sidebar(config: Optional[AppConfig]) -> str:
-    """Render consistent branding, active mode badge, and 6-section navigation."""
+    """Render restrained branding, icon+text navigation, and bottom environment badge."""
+    active_section = st.session_state.get(KEY_NAV, NAV_OVERVIEW)
+    if active_section not in NAV_SECTIONS:
+        active_section = NAV_OVERVIEW
+
     with st.sidebar:
-        st.markdown(
-            '<div class="bt-brand">'
-            f'<p class="bt-brand-title">{APP_NAME}</p>'
-            f'<p class="bt-brand-sub">{APP_TAGLINE}</p>'
-            "</div>",
-            unsafe_allow_html=True,
-        )
+        render_brand_header(APP_NAME, "REGULATORY INTELLIGENCE")
+
+        for idx, section in enumerate(NAV_SECTIONS):
+            is_active = section == active_section
+            st.button(
+                section,
+                key=f"bt_nav_btn_{idx}",
+                icon=_NAV_ICONS[section],
+                type="primary" if is_active else "secondary",
+                use_container_width=True,
+                on_click=navigate_to,
+                args=(section,),
+            )
 
         if config is None:
             mode_html = status_badge_html("CONFIG ERROR", "err")
-            mode_note = "Runtime mode could not be loaded from configuration."
+            mode_note = "Configuration could not be loaded."
         elif config.mode is AppMode.DEMO:
             mode_html = f"{status_badge_html('DEMO', 'warn')} {status_badge_html('SYNTHETIC', 'warn')}"
-            mode_note = "Illustrative local fixtures only. No Databricks connection."
+            mode_note = "Synthetic local fixtures only. No Databricks connection."
         else:
             mode_html = status_badge_html("DATABRICKS", "info")
-            mode_note = "Configured repository mode. No silent fallback to DEMO."
+            mode_note = "Databricks SQL mode. No silent fallback to DEMO."
 
         st.markdown(
-            '<div style="margin-bottom:0.85rem;">'
-            '<div class="bt-kv-key" style="margin-bottom:0.25rem;">Active Data Mode</div>'
-            f'<div style="margin-bottom:0.22rem;">{mode_html}</div>'
-            f'<div style="font-size:0.75rem;color:#4E5752;line-height:1.35;">{mode_note}</div>'
+            '<div class="bt-sidebar-env">'
+            '<div class="bt-kv-key" style="margin-bottom:0.28rem;">Environment</div>'
+            f'<div style="margin-bottom:0.28rem;">{mode_html}</div>'
+            f'<div style="font-size:0.74rem;color:#5A606D;line-height:1.35;">{mode_note}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
-
-        st.markdown('<div class="bt-kv-key" style="margin-bottom:0.2rem;">Navigation</div>', unsafe_allow_html=True)
-        selected = st.radio(
-            "Navigation",
-            options=NAV_SECTIONS,
-            key=KEY_NAV,
-            label_visibility="collapsed",
-        )
-
-        st.divider()
-        st.caption(
-            "Mode is set via `BATCHTRACE_MODE` environment configuration "
-            "(not a UI toggle). Absence of indexed records never proves safety or approval."
-        )
-    return selected
+    return active_section
 
 
 def render_app(
@@ -122,20 +128,16 @@ def render_app(
 
     active_section = _render_sidebar(config)
 
-    # Persistent non-dismissible scope disclaimer visible across every section.
-    render_disclaimer()
-
     if config is None:
         render_error_panel(
             "Configuration error",
             config_error or "Invalid application configuration. Check environment settings.",
         )
+        render_disclaimer()
         return
 
     services = services_override if services_override is not None else build_service_bundle(config)
 
-    # Persistent honest DEMO / DATABRICKS mode banner across every section.
-    render_mode_banner(config.mode)
     if config.mode is AppMode.DATABRICKS:
         try:
             validate_config(config)
@@ -156,6 +158,11 @@ def render_app(
         render_pipeline_monitor_page(services)
     else:
         render_overview_page(config, services)
+
+    # Persistent honest mode banner and scope disclaimer anchored at the page footer.
+    st.markdown('<div class="bt-section-gap"></div>', unsafe_allow_html=True)
+    render_mode_banner(config.mode)
+    render_disclaimer()
 
 
 if __name__ == "__main__":

@@ -6,10 +6,10 @@ import streamlit as st
 
 from app.components import (
     batches_to_dataframe,
+    render_batch_card,
     render_empty_state,
     render_error_panel,
     render_section_header,
-    render_status_badge,
     render_unavailable_state,
     safe_error_message,
 )
@@ -75,13 +75,12 @@ def render_batch_search_page(services: ServiceBundle) -> None:
         with r2c4:
             doc_id_val = st.text_input("Source Document ID", key=KEY_BATCH_DOC_ID, placeholder="e.g. demo_doc_001")
 
-        r3c1, r3c2, r3c3 = st.columns([1.4, 1.0, 1.6])
+        r3c1, r3c2, r3c3 = st.columns([1.4, 1.0, 1.6], vertical_alignment="bottom")
         with r3c1:
             sort_val = st.selectbox("Sort Order", BATCH_SORT_OPTIONS, key=KEY_BATCH_SORT)
         with r3c2:
             page_size = st.selectbox("Rows / Page", (10, 25, 50), index=1, key=KEY_BATCH_PAGE_SIZE)
         with r3c3:
-            st.markdown("<div style='height:1.65rem;'></div>", unsafe_allow_html=True)
             b1, b2 = st.columns(2)
             with b1:
                 submitted = st.form_submit_button("Search Batches", type="primary", use_container_width=True)
@@ -186,28 +185,26 @@ def render_batch_search_page(services: ServiceBundle) -> None:
                 )
                 st.caption(st.session_state.get("bt_batch_csv_note", ""))
 
-    st.dataframe(batches_to_dataframe(result.items), use_container_width=True, hide_index=True)
+    exact_items = [b for b in result.items if b.match_rank == 0]
+    partial_items = [b for b in result.items if b.match_rank == 1]
+    filtered_items = [b for b in result.items if b.match_rank not in (0, 1)]
 
-    st.markdown("#### Open Batch Evidence")
-    for b in result.items:
-        match_tag = "EXACT" if b.match_rank == 0 else ("PARTIAL" if b.match_rank == 1 else "FILTERED")
-        header = f"{b.batch_number_original} — {b.product_name} | {b.manufacturer} ({b.document_id}, p. {b.page_number})"
-        with st.expander(header, expanded=False):
-            c1, c2 = st.columns([2.4, 1.0])
-            with c1:
-                st.markdown(
-                    f"**Batch Record ID:** `{b.batch_record_id}`  \n"
-                    f"**Original / Normalized:** `{b.batch_number_original}` / `{b.batch_number_normalized}`  \n"
-                    f"**Manufacturer:** {b.manufacturer}  \n"
-                    f"**Mfg / Expiry:** {b.manufacturing_date or 'Unavailable'} / {b.expiry_date or 'Unavailable'}  \n"
-                    f"**Failure Reason:** {b.failure_reason or 'Unavailable'}  \n"
-                    f"**Reporting Lab:** {b.reporting_lab or 'Unavailable'} | **Alert Month:** {b.alert_month or 'Unavailable'}  \n"
-                    f"**Source Doc:** `{b.document_id}` (Page {b.page_number})"
-                )
-            with c2:
-                render_status_badge(match_tag, "ok" if match_tag == "EXACT" else "info")
-                render_status_badge(b.extraction_status)
-                st.markdown("")
+    groups = [
+        ("Exact Normalized Matches", exact_items),
+        ("Partial Matches", partial_items),
+        ("Filtered Batch Records", filtered_items),
+    ]
+    for group_title, group_items in groups:
+        if not group_items:
+            continue
+        st.markdown(
+            f'<div class="bt-batch-group-label">{group_title} ({len(group_items)})</div>',
+            unsafe_allow_html=True,
+        )
+        for b in group_items:
+            render_batch_card(b)
+            bc1, _bc_spacer = st.columns([1.2, 2.8])
+            with bc1:
                 st.button(
                     "Open Batch Evidence",
                     key=f"open_batch_{b.batch_record_id}",
@@ -215,6 +212,9 @@ def render_batch_search_page(services: ServiceBundle) -> None:
                     on_click=open_batch_evidence,
                     args=(b.batch_record_id, b.document_id, b.page_number),
                 )
+
+    with st.expander("Tabular View (All Batch Columns)", expanded=False):
+        st.dataframe(batches_to_dataframe(result.items), use_container_width=True, hide_index=True)
 
     p1, p2, p3 = st.columns([1.0, 2.0, 1.0])
     with p1:
@@ -224,7 +224,7 @@ def render_batch_search_page(services: ServiceBundle) -> None:
     with p2:
         page_num = (result.offset // result.limit) + 1
         st.markdown(
-            f"<div style='text-align:center;padding-top:0.4rem;color:#4E5752;font-size:0.84rem;'>Page {page_num}</div>",
+            f"<div style='text-align:center;padding-top:0.4rem;color:#5A606D;font-size:0.84rem;'>Page {page_num}</div>",
             unsafe_allow_html=True,
         )
     with p3:
