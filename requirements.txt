@@ -1,5 +1,6 @@
-# Minimal dependencies required through Milestone 8 (PDF text & page extraction).
-# Additional table-extraction and Databricks dependencies will be added in later milestones.
+# Minimal dependencies required through Milestone 8B (PDF text & batch table extraction).
+# Additional Databricks connector dependencies will be added in later milestones.
 streamlit>=1.40,<2.0
 pytest>=8.0,<10.0
 pypdf>=5.0,<7.0
+pdfplumber>=0.11,<1.0
