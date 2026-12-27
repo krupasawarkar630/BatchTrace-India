@@ -1281,3 +1281,88 @@ def test_merge_delta_table_empty_and_non_empty_table_creation() -> None:
     res3, calls3 = run_merge(True, [{"id": "1"}, {"id": "2"}])
     assert res3 == (2, 2)
     assert any(k == "sql" and "MERGE INTO" in str(v) for k, v in calls3)
+
+
+def test_silver_distinguishes_already_persisted_from_within_batch_duplicates() -> None:
+    cfg = _sample_config()
+    doc1 = _valid_doc(document_id="doc_1", source_id="src_a", file_hash="1" * 64)
+    doc2 = _valid_doc(document_id="doc_2", source_id="src_a", file_hash="2" * 64)
+    page1 = {
+        "page_id": "doc_1_p0001",
+        "document_id": "doc_1",
+        "page_number": 1,
+        "extracted_text": "Page 1 text",
+        "extraction_status": "EXTRACTED",
+        "parser_version": "6.21.4",
+        "extracted_at": "2026-12-27T10:00:00+00:00",
+        "is_synthetic": True,
+    }
+    batch1 = _bronze_batch_wrapper(
+        {
+            "batch_record_id": "batch_1",
+            "product_name": "Drug A",
+            "batch_number_original": "B-1",
+            "manufacturer": "Mfg A",
+            "document_id": "doc_1",
+            "page_number": 1,
+            "extraction_status": "ACCEPTED",
+            "raw_row_text": "Drug A | B-1 | Mfg A",
+            "is_synthetic": True,
+        }
+    )
+
+    # 1. Initial ingestion: all new, zero duplicates.
+    r_init = transform_to_silver([doc1], config=cfg, bronze_pages=[page1], bronze_batches=[batch1])
+    _assert_reconciled(r_init)
+    assert r_init.metrics.valid == 3
+    assert r_init.metrics.duplicates == 0
+    assert r_init.metrics.already_persisted == 0
+    assert r_init.metrics.within_batch_duplicates == 0
+
+    # 2. Rerun with existing Silver records: all 3 counted as already_persisted, 0 within_batch.
+    r_rerun = transform_to_silver(
+        [doc1],
+        config=cfg,
+        bronze_pages=[page1],
+        bronze_batches=[batch1],
+        existing_document_ids=["doc_1"],
+        existing_hash_to_document_id={"1" * 64: "doc_1"},
+        existing_page_ids=["doc_1_p0001"],
+        existing_doc_pages=[("doc_1", 1)],
+        existing_page_id_to_doc_page={"doc_1_p0001": ("doc_1", 1)},
+        existing_batch_record_ids=["batch_1"],
+    )
+    _assert_reconciled(r_rerun)
+    assert r_rerun.metrics.valid == 0
+    assert r_rerun.metrics.duplicates == 3
+    assert r_rerun.metrics.already_persisted == 3
+    assert r_rerun.metrics.within_batch_duplicates == 0
+    assert r_rerun.metrics.already_persisted + r_rerun.metrics.within_batch_duplicates == r_rerun.metrics.duplicates
+
+    # 3. Genuine duplicates within current input: 0 already_persisted, 3 within_batch_duplicates.
+    r_inbatch = transform_to_silver(
+        [doc1, doc1],
+        config=cfg,
+        bronze_pages=[page1, page1],
+        bronze_batches=[batch1, batch1],
+    )
+    _assert_reconciled(r_inbatch)
+    assert r_inbatch.metrics.valid == 3
+    assert r_inbatch.metrics.duplicates == 3
+    assert r_inbatch.metrics.already_persisted == 0
+    assert r_inbatch.metrics.within_batch_duplicates == 3
+    assert r_inbatch.metrics.already_persisted + r_inbatch.metrics.within_batch_duplicates == r_inbatch.metrics.duplicates
+
+    # 4. Mixed existing + new + repeated existing in same input.
+    r_mixed = transform_to_silver(
+        [doc1, doc1, doc2],
+        config=cfg,
+        existing_document_ids=["doc_1"],
+        existing_hash_to_document_id={"1" * 64: "doc_1"},
+    )
+    _assert_reconciled(r_mixed)
+    assert r_mixed.metrics.total == 3
+    assert r_mixed.metrics.valid == 1
+    assert r_mixed.metrics.duplicates == 2
+    assert r_mixed.metrics.already_persisted == 1
+    assert r_mixed.metrics.within_batch_duplicates == 1

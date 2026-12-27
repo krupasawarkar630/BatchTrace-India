@@ -218,6 +218,9 @@ SILVER_QUARANTINE_SCHEMA = T.StructType(
     ]
 )
 
+# Existing 38-column Delta schema preserved for backward compatibility with live
+# `silver_quality_metrics` tables; `already_persisted` and `within_batch_duplicates`
+# are reported via `SilverQualityMetrics` until an explicit Delta schema migration.
 SILVER_QUALITY_METRICS_SCHEMA = T.StructType(
     [
         T.StructField("silver_run_id", T.StringType(), False),
@@ -630,7 +633,9 @@ m = result.metrics
 print(f"Silver run ID: {m.silver_run_id}")
 print(
     f"Overall -> total={m.total}, valid={m.valid}, "
-    f"invalid={m.invalid}, duplicates={m.duplicates}"
+    f"invalid={m.invalid}, duplicates={m.duplicates} "
+    f"(already_persisted={m.already_persisted}, "
+    f"within_batch_duplicates={m.within_batch_duplicates})"
 )
 print(
     f"Docs -> total={m.documents_total}, valid={m.documents_valid}, "

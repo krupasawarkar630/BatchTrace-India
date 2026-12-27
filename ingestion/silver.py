@@ -220,6 +220,8 @@ class SilverQualityMetrics:
     batches_valid: int
     batches_invalid: int
     batches_duplicates: int
+    already_persisted: int = 0
+    within_batch_duplicates: int = 0
 
 
 @dataclass(frozen=True)
@@ -533,6 +535,11 @@ def transform_to_silver(
         a.strip() for a in (existing_alias_ids or ()) if isinstance(a, str) and a.strip()
     }
 
+    run_seen_doc_ids: set[str] = set()
+    run_seen_hashes: set[str] = set()
+    run_seen_page_ids: set[str] = set()
+    run_seen_batch_ids: set[str] = set()
+
     valid_doc_ids = set(seen_doc_ids)
 
     document_rows: list[dict[str, Any]] = []
@@ -544,6 +551,8 @@ def transform_to_silver(
     docs_total = docs_valid = docs_invalid = docs_dups = 0
     pages_total = pages_valid = pages_invalid = pages_dups = 0
     batches_total = batches_valid = batches_invalid = batches_dups = 0
+    already_persisted = 0
+    within_batch_duplicates = 0
 
     missing_source_url = 0
     missing_date = 0
@@ -689,9 +698,19 @@ def transform_to_silver(
         file_hash = cand["file_hash"]
         if doc_id in seen_doc_ids:
             docs_dups += 1
+            if doc_id in run_seen_doc_ids:
+                within_batch_duplicates += 1
+            else:
+                already_persisted += 1
+                run_seen_doc_ids.add(doc_id)
             continue
         if file_hash in seen_hashes:
             docs_dups += 1
+            if file_hash in run_seen_hashes:
+                within_batch_duplicates += 1
+            else:
+                already_persisted += 1
+                run_seen_hashes.add(file_hash)
             canonical_doc_id = hash_to_doc_id.get(file_hash)
             if canonical_doc_id and canonical_doc_id != doc_id:
                 alias_to_canonical[doc_id] = canonical_doc_id
@@ -718,6 +737,8 @@ def transform_to_silver(
 
         seen_doc_ids.add(doc_id)
         seen_hashes.add(file_hash)
+        run_seen_doc_ids.add(doc_id)
+        run_seen_hashes.add(file_hash)
         hash_to_doc_id[file_hash] = doc_id
         valid_doc_ids.add(doc_id)
         docs_valid += 1
@@ -839,6 +860,11 @@ def transform_to_silver(
         if page_id in page_id_to_doc_page:
             if page_id_to_doc_page[page_id] == doc_page_key:
                 pages_dups += 1
+                if page_id in run_seen_page_ids:
+                    within_batch_duplicates += 1
+                else:
+                    already_persisted += 1
+                    run_seen_page_ids.add(page_id)
                 continue
             existing_owner = page_id_to_doc_page[page_id]
             pages_invalid += 1
@@ -864,6 +890,11 @@ def transform_to_silver(
             continue
         if page_id in seen_page_ids:
             pages_dups += 1
+            if page_id in run_seen_page_ids:
+                within_batch_duplicates += 1
+            else:
+                already_persisted += 1
+                run_seen_page_ids.add(page_id)
             continue
         if doc_page_key in seen_doc_pages:
             pages_invalid += 1
@@ -890,6 +921,7 @@ def transform_to_silver(
         is_synthetic = bool(is_synthetic_opt)
 
         seen_page_ids.add(page_id)
+        run_seen_page_ids.add(page_id)
         seen_doc_pages.add(doc_page_key)
         page_id_to_doc_page[page_id] = doc_page_key
         pages_valid += 1
@@ -1088,9 +1120,15 @@ def transform_to_silver(
         )
         if resolved_batch_id in seen_batch_ids:
             batches_dups += 1
+            if resolved_batch_id in run_seen_batch_ids:
+                within_batch_duplicates += 1
+            else:
+                already_persisted += 1
+                run_seen_batch_ids.add(resolved_batch_id)
             continue
 
         seen_batch_ids.add(resolved_batch_id)
+        run_seen_batch_ids.add(resolved_batch_id)
         batches_valid += 1
         batch_rows.append(
             {
@@ -1158,6 +1196,8 @@ def transform_to_silver(
         batches_valid=batches_valid,
         batches_invalid=batches_invalid,
         batches_duplicates=batches_dups,
+        already_persisted=already_persisted,
+        within_batch_duplicates=within_batch_duplicates,
     )
     metrics_row = {
         "silver_run_id": metrics.silver_run_id,
