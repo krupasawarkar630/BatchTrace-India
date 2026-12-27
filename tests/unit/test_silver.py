@@ -1160,3 +1160,124 @@ def test_normalize_batch_number_backward_compatibility_and_notebook_error_detail
         / "silver_transformation.py"
     ).read_text(encoding="utf-8")
     assert "Original import error: {exc}" in nb_src
+
+
+def _load_notebook_merge_fn():
+    nb_path = (
+        Path(__file__).resolve().parent.parent.parent
+        / "databricks"
+        / "silver_transformation.py"
+    )
+    src = nb_path.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(nb_path))
+    wanted = {
+        "_read_delta_history_version",
+        "_parse_non_negative_int",
+        "_read_last_merge_inserted_count",
+        "_merge_delta_table",
+    }
+    fn_nodes = [
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted
+    ]
+    mod = ast.Module(body=fn_nodes, type_ignores=[])
+    ast.fix_missing_locations(mod)
+
+    class _FakeWriter:
+        def __init__(self, calls: list[tuple[str, object]]) -> None:
+            self._calls = calls
+
+        def format(self, fmt: str):
+            self._calls.append(("format", fmt))
+            return self
+
+        def mode(self, m: str):
+            self._calls.append(("mode", m))
+            return self
+
+        def saveAsTable(self, tbl: str):
+            self._calls.append(("saveAsTable", tbl))
+
+    class _FakeDF:
+        def __init__(self, rows: list[dict], schema: object, calls: list[tuple[str, object]]) -> None:
+            self.rows = rows
+            self.schema = schema
+            self.write = _FakeWriter(calls)
+            self._calls = calls
+
+        def createOrReplaceTempView(self, name: str) -> None:
+            self._calls.append(("createOrReplaceTempView", name))
+
+    class _FakeCatalog:
+        def __init__(self, exists: bool) -> None:
+            self._exists = exists
+
+        def tableExists(self, name: str) -> bool:
+            return self._exists
+
+    class _FakeSpark:
+        def __init__(self, exists: bool) -> None:
+            self.calls: list[tuple[str, object]] = []
+            self.catalog = _FakeCatalog(exists)
+            self._hist_calls = 0
+
+        def createDataFrame(self, rows: list[dict], schema: object = None):
+            self.calls.append(("createDataFrame", (list(rows), schema)))
+            return _FakeDF(rows, schema, self.calls)
+
+        def sql(self, query: str):
+            self.calls.append(("sql", query))
+            if query.startswith("DESCRIBE HISTORY"):
+                self._hist_calls += 1
+                ver = 0 if self._hist_calls == 1 else 1
+                row = {
+                    "version": ver,
+                    "operation": "MERGE",
+                    "operationMetrics": {"numTargetRowsInserted": "2"},
+                }
+
+                class _Res:
+                    def collect(self):
+                        return [row]
+
+                return _Res()
+            return None
+
+    class _T:
+        StructType = object
+
+    def _run(exists: bool, rows: list[dict]):
+        spark = _FakeSpark(exists)
+        ns = {"spark": spark, "T": _T}
+        exec(compile(mod, str(nb_path), "exec"), ns)
+        res = ns["_merge_delta_table"](
+            rows,
+            "FAKE_SCHEMA",
+            "cat.silver.tbl",
+            "`cat`.`silver`.`tbl`",
+            "target.id = source.id",
+            "_stage",
+        )
+        return res, spark.calls
+
+    return _run
+
+
+def test_merge_delta_table_empty_and_non_empty_table_creation() -> None:
+    run_merge = _load_notebook_merge_fn()
+
+    # 1. Missing table + empty rows -> creates empty Delta table with exact schema.
+    res1, calls1 = run_merge(False, [])
+    assert res1 == (0, 0)
+    assert ("createDataFrame", ([], "FAKE_SCHEMA")) in calls1
+    assert ("mode", "append") in calls1
+    assert ("saveAsTable", "`cat`.`silver`.`tbl`") in calls1
+
+    # 2. Existing table + empty rows -> returns (0, 0) without MERGE or writes.
+    res2, calls2 = run_merge(True, [])
+    assert res2 == (0, 0)
+    assert calls2 == []
+
+    # 3. Existing table + non-empty rows -> executes MERGE INTO and reads history.
+    res3, calls3 = run_merge(True, [{"id": "1"}, {"id": "2"}])
+    assert res3 == (2, 2)
+    assert any(k == "sql" and "MERGE INTO" in str(v) for k, v in calls3)

@@ -455,12 +455,13 @@ def _merge_delta_table(
     Returns `(submitted_count, inserted_count_or_none)`.
     Single-writer assumption: concurrent MERGE operations are not supported.
     """
+    if not spark.catalog.tableExists(unquoted_table):  # type: ignore[name-defined]
+        df = spark.createDataFrame(rows, schema=schema)  # type: ignore[name-defined]
+        df.write.format("delta").mode("append").saveAsTable(quoted_table)
+        return len(rows), len(rows)
     if not rows:
         return 0, 0
     df = spark.createDataFrame(rows, schema=schema)  # type: ignore[name-defined]
-    if not spark.catalog.tableExists(unquoted_table):  # type: ignore[name-defined]
-        df.write.format("delta").mode("append").saveAsTable(quoted_table)
-        return len(rows), len(rows)
     pre_merge_version = _read_delta_history_version(quoted_table)
     df.createOrReplaceTempView(temp_view_name)
     spark.sql(  # type: ignore[name-defined]
