@@ -1,0 +1,16 @@
+# Databricks Apps configuration for BatchTrace India
+# Official reference: https://docs.databricks.com/aws/en/dev-tools/databricks-apps/
+# Do NOT place secrets, tokens, or hardcoded workspace resource IDs in this file.
+
+command:
+  - "streamlit"
+  - "run"
+  - "app/main.py"
+
+env:
+  - name: BATCHTRACE_MODE
+    value: "DATABRICKS"
+  - name: DATABRICKS_AUTH_TYPE
+    value: "oauth-m2m"
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: "sql-warehouse"

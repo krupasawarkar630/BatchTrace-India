@@ -732,3 +732,20 @@ def test_populated_analytics_pipeline_status_input_guards_and_close_isolation() 
             connect_fn=lambda r=diag_rows, **_: _RecordingConnection(_RecordingCursor(r)),
         )
         assert d_res.connectivity_status == "NOT VERIFIED"
+
+
+def test_settings_from_env_derives_http_path_from_databricks_warehouse_id() -> None:
+    settings = settings_from_env(
+        {
+            "BATCHTRACE_MODE": "DATABRICKS",
+            "DATABRICKS_AUTH_TYPE": "oauth-m2m",
+            "DATABRICKS_HOST": "ws.cloud.databricks.com",
+            "DATABRICKS_WAREHOUSE_ID": "wh_apps_001",
+            "DATABRICKS_CATALOG": "batchtrace_dev",
+            "DATABRICKS_SCHEMA_SILVER": "silver",
+            "DATABRICKS_SCHEMA_GOLD": "gold",
+        },
+        load_dotenv=False,
+    )
+    assert settings.auth_type == "oauth-m2m"
+    assert settings.http_path == "/sql/1.0/warehouses/wh_apps_001"

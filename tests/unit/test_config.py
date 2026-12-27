@@ -241,3 +241,43 @@ def test_streamlit_shows_actionable_error_in_unconfigured_databricks_mode(
     assert "DATABRICKS_HOST" in errors[0]
     assert "DATABRICKS_HTTP_PATH" in errors[0]
     assert "will not fall back to synthetic DEMO data" in errors[0]
+
+
+def test_databricks_warehouse_id_derives_http_path_when_explicit_unset() -> None:
+    cfg = load_config(
+        env={
+            "BATCHTRACE_MODE": "DATABRICKS",
+            "DATABRICKS_HOST": "example.cloud.databricks.com",
+            "DATABRICKS_WAREHOUSE_ID": "abc123def456",
+        },
+        load_dotenv=False,
+        validate=True,
+    )
+    assert cfg.databricks_http_path == "/sql/1.0/warehouses/abc123def456"
+
+    # Explicit DATABRICKS_HTTP_PATH always takes precedence over DATABRICKS_WAREHOUSE_ID.
+    cfg_explicit = load_config(
+        env={
+            "BATCHTRACE_MODE": "DATABRICKS",
+            "DATABRICKS_HOST": "example.cloud.databricks.com",
+            "DATABRICKS_HTTP_PATH": "/sql/1.0/warehouses/explicit999",
+            "DATABRICKS_WAREHOUSE_ID": "abc123def456",
+        },
+        load_dotenv=False,
+        validate=True,
+    )
+    assert cfg_explicit.databricks_http_path == "/sql/1.0/warehouses/explicit999"
+
+
+@pytest.mark.parametrize("bad_id", ["<warehouse-id>", "has space", "../escape", "bad/slash"])
+def test_invalid_databricks_warehouse_id_is_rejected(bad_id: str) -> None:
+    with pytest.raises(ConfigurationError):
+        load_config(
+            env={
+                "BATCHTRACE_MODE": "DATABRICKS",
+                "DATABRICKS_HOST": "example.cloud.databricks.com",
+                "DATABRICKS_WAREHOUSE_ID": bad_id,
+            },
+            load_dotenv=False,
+            validate=True,
+        )

@@ -7,6 +7,7 @@ from enum import Enum
 import argparse
 import os
 from pathlib import Path
+import re
 from typing import Mapping, Optional
 
 APP_NAME = "BatchTrace India"
@@ -55,9 +56,25 @@ def _read_optional(env: Mapping[str, str], key: str) -> Optional[str]:
     return stripped if stripped else None
 
 
+_WAREHOUSE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
 def _looks_like_placeholder(value: str) -> bool:
     """Detect obvious template placeholders such as '<your-host>'."""
     return value.startswith("<") and value.endswith(">")
+
+
+def _resolve_http_path(env: Mapping[str, str]) -> Optional[str]:
+    """Return DATABRICKS_HTTP_PATH or derive it safely from DATABRICKS_WAREHOUSE_ID."""
+    explicit = _read_optional(env, "DATABRICKS_HTTP_PATH")
+    if explicit is not None:
+        return explicit
+    warehouse_id = _read_optional(env, "DATABRICKS_WAREHOUSE_ID")
+    if warehouse_id is None:
+        return None
+    if _WAREHOUSE_ID_RE.fullmatch(warehouse_id):
+        return f"/sql/1.0/warehouses/{warehouse_id}"
+    return warehouse_id if _looks_like_placeholder(warehouse_id) else f"<{warehouse_id}>"
 
 
 def _strip_matching_quotes(value: str) -> str:
@@ -255,7 +272,7 @@ def load_config(
         app_name=APP_NAME,
         mode=mode,
         databricks_host=_read_optional(source_env, "DATABRICKS_HOST"),
-        databricks_http_path=_read_optional(source_env, "DATABRICKS_HTTP_PATH"),
+        databricks_http_path=_resolve_http_path(source_env),
         databricks_catalog=_read_optional(source_env, "DATABRICKS_CATALOG"),
         databricks_schema_bronze=_read_optional(source_env, "DATABRICKS_SCHEMA_BRONZE"),
         databricks_schema_silver=_read_optional(source_env, "DATABRICKS_SCHEMA_SILVER"),
