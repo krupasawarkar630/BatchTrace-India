@@ -85,12 +85,31 @@ def test_app_main_file_starts_cleanly_in_demo_mode(monkeypatch: pytest.MonkeyPat
     assert "DEMO MODE" in md
     assert "SYNTHETIC DATA" in md
     assert len(at.sidebar.radio) == 0
-    assert tuple(b.label for b in at.sidebar.button) == NAV_SECTIONS
+    # Starts on the public landing page with sidebar hidden.
+    assert "Every Medicine Has a Story. Verify Its Batch Before You Trust It." in md
+    assert len(at.sidebar.button) == 0
+    assert 'stSidebar' in md
+    assert 'bt-blister-pack' in md
+    assert 'bt-scan-line' in md
+    explore_btn = next(b for b in at.main.button if b.key == "bt_landing_explore_cta")
+    explore_btn.click().run()
+    assert not at.exception
+
+    md_dash = _markdown_text(at)
+    assert tuple(b.label for b in at.sidebar.button)[: len(NAV_SECTIONS)] == NAV_SECTIONS
+    assert any(b.key == "bt_nav_back_landing" for b in at.sidebar.button)
     # Overview pulls real DEMO counts from AnalyticsService (3 docs, 5 batches).
-    assert "Indexed Documents" in md
-    assert ">3<" in md
-    assert "Batch Records" in md
-    assert ">5<" in md
+    assert "Indexed Documents" in md_dash
+    assert ">3<" in md_dash
+    assert "Batch Records" in md_dash
+    assert ">5<" in md_dash
+
+    # Can return cleanly to the landing page from the dashboard and sidebar hides again.
+    back_btn = next(b for b in at.sidebar.button if b.key == "bt_nav_back_landing")
+    back_btn.click().run()
+    assert not at.exception
+    assert len(at.sidebar.button) == 0
+    assert "Every Medicine Has a Story. Verify Its Batch Before You Trust It." in _markdown_text(at)
 
 
 def test_sidebar_navigation_button_switches_section() -> None:
@@ -314,7 +333,8 @@ def test_overview_quick_batch_lookup_navigates_to_batch_search() -> None:
     assert not at.exception
 
     at.text_input[0].set_value("SYN-402")
-    at.main.button[0].click().run()
+    search_submit = next(b for b in at.main.button if b.label == "Search Batch Number")
+    search_submit.click().run()
     assert not at.exception
     assert at.session_state[KEY_NAV] == NAV_BATCHES
     assert len(at.dataframe) >= 1
@@ -850,5 +870,77 @@ def test_v31_overview_health_strip_and_evidence_reader_header() -> None:
     assert 'class="bt-reader-header"' in md_ev
     assert 'class="bt-evidence-box"' in md_ev
     assert "Page 1 of" in md_ev
+
+
+def test_homepage_medicine_traceability_sections_and_entry_points() -> None:
+    cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DEMO)
+    at = _run_with_config(cfg, nav=NAV_OVERVIEW)
+    assert not at.exception
+    md = _markdown_text(at)
+
+    assert "Every Medicine Has a Story. Verify Its Batch Before You Trust It." in md
+    assert "BatchTrace India helps users explore medicine batch records" in md
+    for entry_title in ("Scan Medicine", "Upload Medicine Bill", "Search Batch", "Ask BatchTrace"):
+        assert entry_title in md
+    for step_text in (
+        "Scan or upload medicine information.",
+        "Extract medicine and batch details.",
+        "Compare batches against available records.",
+        "Review evidence, alerts and verification results.",
+    ):
+        assert step_text in md
+    for trust_text in (
+        "Results depend on available records",
+        "A suspicious match is not proof of counterfeit medicine.",
+        "No record found does not mean a medicine is fake",
+        "verify important findings with official sources",
+    ):
+        assert trust_text in md
+
+    # Search Batch entry point navigates cleanly to Batch Search.
+    search_btn = next(b for b in at.button if b.key == "ov_entry_search_batch")
+    search_btn.click().run(timeout=20)
+    assert not at.exception
+    assert at.session_state[KEY_NAV] == NAV_BATCHES
+
+    # Ask BatchTrace entry point navigates cleanly to Ask BatchTrace.
+    from app.state import NAV_CHAT
+
+    at_ov2 = _run_with_config(cfg, nav=NAV_OVERVIEW)
+    ask_btn = next(b for b in at_ov2.button if b.key == "ov_entry_ask")
+    ask_btn.click().run(timeout=20)
+    assert not at_ov2.exception
+    assert at_ov2.session_state[KEY_NAV] == NAV_CHAT
+
+
+def test_landing_page_sections_and_direct_bill_upload_cta(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.state import NAV_CAMERA_SCAN
+
+    monkeypatch.setenv("BATCHTRACE_MODE", "DEMO")
+    at = AppTest.from_file(str(APP_MAIN_PATH), default_timeout=15)
+    at.run()
+    assert not at.exception
+    md = _markdown_text(at)
+    all_text = md + "\n" + "\n".join(s.value for s in at.subheader)
+
+    for expected in (
+        "Every Medicine Has a Story. Verify Its Batch Before You Trust It.",
+        "Product Overview",
+        "How It Works",
+        "Platform Capabilities",
+        "Dashboard Preview",
+        "Trust &amp; Transparency",
+        "Make Every Batch Decision Evidence-Based.",
+    ):
+        assert expected in all_text
+
+    # Header "Open Dashboard" and Final "Enter BatchTrace Dashboard" CTAs exist
+    assert any(b.key == "bt_lp_header_open" for b in at.button)
+    assert any(b.key == "bt_lp_final_cta" for b in at.button)
+
+    scan_cta = next(b for b in at.main.button if b.key == "bt_landing_scan_cta")
+    scan_cta.click().run(timeout=15)
+    assert not at.exception
+    assert at.session_state[KEY_NAV] == NAV_CAMERA_SCAN
 
 

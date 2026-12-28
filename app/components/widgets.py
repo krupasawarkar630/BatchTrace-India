@@ -18,6 +18,11 @@ from backend.repositories.cache import (
     CacheStatusSnapshot,
 )
 from backend.repositories.contracts import BatchSearchItem, DocumentSummary
+from backend.services.suspicious_indicators import (
+    LEVEL_HIGH_CONCERN,
+    LEVEL_REVIEW_REQUIRED,
+    SuspiciousIndicatorSummary,
+)
 from backend.repositories.exceptions import (
     ConnectionTimeoutError,
     MalformedQueryError,
@@ -158,6 +163,50 @@ def render_connection_status_banner(status: CacheStatusSnapshot) -> None:
     st.markdown(connection_status_html(status), unsafe_allow_html=True)
 
 
+def render_indicator_summary(
+    summary: SuspiciousIndicatorSummary,
+    *,
+    title: str = "Verification Indicators",
+) -> None:
+    """Render a transparent, non-verdict suspicious-indicator summary panel."""
+    tone = (
+        "err"
+        if summary.highest_level == LEVEL_HIGH_CONCERN
+        else ("warn" if summary.highest_level == LEVEL_REVIEW_REQUIRED else "info")
+    )
+    badge = status_badge_html(summary.highest_level, tone)
+    counts = (
+        f"High Concern: {summary.high_concern_count} | "
+        f"Review Required: {summary.review_required_count} | "
+        f"Info: {summary.info_count}"
+    )
+    with st.container(border=True):
+        st.markdown(
+            f"<strong>{html.escape(title)}</strong> &nbsp; {badge} "
+            f"<span style='font-size:0.84rem;color:#5A606D;'> &nbsp; {html.escape(summary.summary_label)} ({counts})</span>",
+            unsafe_allow_html=True,
+        )
+        if summary.indicators:
+            for ind in summary.indicators:
+                ind_tone = (
+                    "err"
+                    if ind.level == LEVEL_HIGH_CONCERN
+                    else ("warn" if ind.level == LEVEL_REVIEW_REQUIRED else "info")
+                )
+                ind_badge = status_badge_html(ind.level, ind_tone)
+                compared = ", ".join(
+                    f"{k}: {v}" for k, v in ind.compared_values.items() if v is not None
+                )
+                comp_html = f" | Compared: {html.escape(compared)}" if compared else ""
+                st.markdown(
+                    f"- {ind_badge} **{html.escape(ind.title)}** (`{html.escape(ind.indicator_type)}`): "
+                    f"{html.escape(ind.reason)} *(Source: {html.escape(ind.evidence_source)}{comp_html})* — "
+                    f"**Next step:** {html.escape(ind.recommended_next_action)}",
+                    unsafe_allow_html=True,
+                )
+        st.caption(summary.safety_disclaimer)
+
+
 def render_mode_banner(
     mode: AppMode,
     *,
@@ -249,11 +298,17 @@ def render_editorial_hero(
     body: str,
     *,
     heading: Optional[str] = None,
+    tagline: Optional[str] = None,
 ) -> None:
     """Render the V3.3 soft muted blue/lavender editorial hero with geometric document art."""
     heading_html = (
         f'<h2 class="bt-hero-heading">{html.escape(heading)}</h2>'
         if heading
+        else ""
+    )
+    tagline_html = (
+        f'<p class="bt-hero-tagline">{html.escape(tagline)}</p>'
+        if tagline
         else ""
     )
     hero_art = (
@@ -278,6 +333,7 @@ def render_editorial_hero(
         '<div class="bt-hero-content">'
         f'<span class="bt-hero-kicker">{html.escape(kicker)}</span>'
         f"{heading_html}"
+        f"{tagline_html}"
         f'<p class="bt-hero-body">{html.escape(body)}</p>'
         "</div>"
         f"{hero_art}"

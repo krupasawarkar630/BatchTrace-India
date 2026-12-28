@@ -16,12 +16,17 @@ from app.components import (
     render_kv_panel,
     render_metric_row,
     render_section_header,
+    render_stage_pipeline,
     render_unavailable_state,
     safe_error_message,
+    status_badge_html,
 )
 from app.state import (
     NAV_ANALYTICS,
     NAV_BATCHES,
+    NAV_BILL_UPLOAD,
+    NAV_CAMERA_SCAN,
+    NAV_CHAT,
     NAV_DOCUMENTS,
     NAV_PIPELINE,
     ServiceBundle,
@@ -51,14 +56,118 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
     """Render the Overview landing dashboard using live service results only."""
     render_section_header(
         "Overview",
-        "Public regulatory medicine-document discovery and batch-level evidence platform.",
+        "Medicine batch traceability, regulatory document discovery, and verifiable evidence.",
         eyebrow="BatchTrace India",
     )
 
     render_editorial_hero(
-        "Regulatory Intelligence Platform",
-        "Public records. Traceable evidence. Reliable discovery — indexed from permitted regulatory notices with page-level provenance.",
+        "Medicine Batch Traceability & Verification",
+        "BatchTrace India helps users explore medicine batch records, trace available evidence, identify suspicious patterns and understand verification results through a centralized platform.",
         heading="BatchTrace India",
+        tagline="Every Medicine Has a Story. Verify Its Batch Before You Trust It.",
+    )
+
+    # Four prominent verification entry points.
+    st.subheader("Start Verification")
+    ep1, ep2, ep3, ep4 = st.columns(4, gap="medium")
+    with ep1:
+        st.markdown(
+            '<div class="bt-entry-card bt-entry-card--active">'
+            f'<div>{status_badge_html("Available Now", "ok")}'
+            '<div class="bt-entry-title">Scan Medicine</div>'
+            '<p class="bt-entry-desc">Camera capture or photo upload for medicine strip &amp; box labels.</p></div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Scan Medicine",
+            key="ov_entry_scan",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=(NAV_CAMERA_SCAN,),
+        )
+
+    with ep2:
+        st.markdown(
+            '<div class="bt-entry-card bt-entry-card--active">'
+            f'<div>{status_badge_html("Available Now", "ok")}'
+            '<div class="bt-entry-title">Upload Medicine Bill</div>'
+            '<p class="bt-entry-desc">Upload PDF or image bills for in-memory text &amp; local OCR extraction.</p></div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Upload Medicine Bill",
+            key="ov_entry_bill",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=(NAV_BILL_UPLOAD,),
+        )
+
+    with ep3:
+        st.markdown(
+            '<div class="bt-entry-card bt-entry-card--active">'
+            f'<div>{status_badge_html("Available Now", "ok")}'
+            '<div class="bt-entry-title">Search Batch</div>'
+            '<p class="bt-entry-desc">Search indexed medicine batch numbers, manufacturers, and alerts.</p></div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Search Batch",
+            key="ov_entry_search_batch",
+            type="primary",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=(NAV_BATCHES,),
+        )
+
+    with ep4:
+        st.markdown(
+            '<div class="bt-entry-card bt-entry-card--active">'
+            f'<div>{status_badge_html("Available Now", "ok")}'
+            '<div class="bt-entry-title">Ask BatchTrace</div>'
+            '<p class="bt-entry-desc">Evidence-grounded assistant for batch and alert questions.</p></div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Ask BatchTrace",
+            key="ov_entry_ask",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=(NAV_CHAT,),
+        )
+
+    # How It Works (4-step verification workflow).
+    st.subheader("How It Works")
+    render_stage_pipeline(
+        [
+            ("Step 01", "1. Scan or upload", "Scan or upload medicine information."),
+            ("Step 02", "2. Extract details", "Extract medicine and batch details."),
+            ("Step 03", "3. Compare records", "Compare batches against available records."),
+            ("Step 04", "4. Review evidence", "Review evidence, alerts and verification results."),
+        ]
+    )
+
+    # Trust and Transparency notice.
+    demo_note = (
+        "<li><strong>Demonstration data active:</strong> Current records shown in DEMO mode are synthetic/illustrative fixtures, not real regulatory findings.</li>"
+        if config.mode is AppMode.DEMO
+        else ""
+    )
+    st.markdown(
+        '<div class="bt-trust-box">'
+        '<div class="bt-trust-title">Trust &amp; Transparency</div>'
+        '<ul class="bt-trust-list">'
+        "<li><strong>Results depend on available records:</strong> BatchTrace India searches only the regulatory notices and batch records currently indexed.</li>"
+        "<li><strong>Suspicious match is not proof:</strong> A suspicious match is not proof of counterfeit medicine.</li>"
+        "<li><strong>Absence is not a verdict:</strong> No record found does not mean a medicine is fake or safe.</li>"
+        "<li><strong>Verify officially:</strong> Users should verify important findings with official sources and regulatory authorities.</li>"
+        f"{demo_note}"
+        "</ul>"
+        "</div>",
+        unsafe_allow_html=True,
     )
 
     # Quick navigation & dedicated Batch Search entry point.

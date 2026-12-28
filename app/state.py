@@ -30,6 +30,10 @@ NAV_BATCHES = "Batch Search"
 NAV_EVIDENCE = "Document Details / Evidence"
 NAV_ANALYTICS = "Analytics"
 NAV_PIPELINE = "Pipeline Monitor"
+NAV_BILL_UPLOAD = "Upload Medicine Bill"
+NAV_CAMERA_SCAN = "Scan Medicine"
+NAV_CHAT = "Ask BatchTrace"
+NAV_VENDOR_NOTIFY = "Vendor Notification"
 
 NAV_SECTIONS: tuple[str, ...] = (
     NAV_OVERVIEW,
@@ -38,9 +42,14 @@ NAV_SECTIONS: tuple[str, ...] = (
     NAV_EVIDENCE,
     NAV_ANALYTICS,
     NAV_PIPELINE,
+    NAV_BILL_UPLOAD,
+    NAV_CAMERA_SCAN,
+    NAV_CHAT,
+    NAV_VENDOR_NOTIFY,
 )
 
 # Canonical session-state keys.
+KEY_VIEW_MODE = "bt_view_mode"  # "landing" | "dashboard"
 KEY_NAV = "bt_nav_section"
 KEY_PENDING_NAV = "bt_pending_nav"
 KEY_SELECTED_DOC_ID = "bt_selected_document_id"
@@ -76,6 +85,29 @@ KEY_BATCH_PAGE_SIZE = "bt_batch_page_size"
 KEY_BATCH_OFFSET = "bt_batch_offset"
 KEY_BATCH_SUBMITTED = "bt_batch_submitted"
 KEY_BATCH_FILTER_SIG = "bt_batch_filter_sig"
+
+# Bill upload state keys (ephemeral, in-memory only).
+KEY_BILL_UPLOAD_SIG = "bt_bill_upload_sig"
+KEY_BILL_EXTRACTION = "bt_bill_extraction_result"
+KEY_BILL_UPLOADER_NONCE = "bt_bill_uploader_nonce"
+KEY_BILL_PARSED = "bt_bill_parsed_result"
+KEY_BILL_REVIEW_SIG = "bt_bill_review_signature"
+KEY_BILL_VERIFICATION = "bt_bill_verification_result"
+
+# Camera scanner state keys (ephemeral, in-memory only).
+KEY_SCAN_SIG = "bt_scan_sig"
+KEY_SCAN_EXTRACTION = "bt_scan_extraction_result"
+KEY_SCAN_VERIFICATION = "bt_scan_verification_result"
+KEY_SCAN_NONCE = "bt_scan_nonce"
+
+# Chat assistant state key (session-only).
+KEY_CHAT_HISTORY = "bt_chat_history"
+
+# Vendor notification draft state keys (session-only, NOT SENT).
+KEY_VENDOR_SELECTED_ENTRY = "bt_vendor_selected_entry"
+KEY_VENDOR_DRAFT_SUBJECT = "bt_vendor_draft_subject"
+KEY_VENDOR_DRAFT_BODY = "bt_vendor_draft_body"
+KEY_VENDOR_NONCE = "bt_vendor_nonce"
 
 
 @dataclass(frozen=True)
@@ -162,6 +194,12 @@ def init_session_state() -> None:
     pending_nav = st.session_state.pop(KEY_PENDING_NAV, None)
     if pending_nav in NAV_SECTIONS:
         st.session_state[KEY_NAV] = pending_nav
+        st.session_state[KEY_VIEW_MODE] = "dashboard"
+    if KEY_VIEW_MODE not in st.session_state:
+        # Preserve direct dashboard entry when a caller/test explicitly pre-sets KEY_NAV.
+        st.session_state[KEY_VIEW_MODE] = (
+            "dashboard" if st.session_state.get(KEY_NAV) in NAV_SECTIONS else "landing"
+        )
     if st.session_state.get(KEY_NAV) not in NAV_SECTIONS:
         st.session_state[KEY_NAV] = NAV_OVERVIEW
     st.session_state.setdefault(KEY_SELECTED_DOC_ID, None)
@@ -172,13 +210,80 @@ def init_session_state() -> None:
     st.session_state.setdefault(KEY_DOC_SUBMITTED, False)
     st.session_state.setdefault(KEY_BATCH_OFFSET, 0)
     st.session_state.setdefault(KEY_BATCH_SUBMITTED, False)
+    st.session_state.setdefault(KEY_BILL_UPLOADER_NONCE, 0)
+    st.session_state.setdefault(KEY_SCAN_NONCE, 0)
+    st.session_state.setdefault(KEY_CHAT_HISTORY, [])
+    st.session_state.setdefault(KEY_VENDOR_NONCE, 0)
+
+
+def clear_chat_history() -> None:
+    """Clear ephemeral session-only chat history."""
+    st.session_state[KEY_CHAT_HISTORY] = []
+
+
+def clear_vendor_notification_state(*, reset_nonce: bool = True) -> None:
+    """Clear ephemeral session-only vendor notification draft state."""
+    for key in (
+        KEY_VENDOR_SELECTED_ENTRY,
+        KEY_VENDOR_DRAFT_SUBJECT,
+        KEY_VENDOR_DRAFT_BODY,
+        "bt_vendor_show_copy_block",
+    ):
+        st.session_state.pop(key, None)
+    if reset_nonce:
+        st.session_state[KEY_VENDOR_NONCE] = int(
+            st.session_state.get(KEY_VENDOR_NONCE, 0)
+        ) + 1
+
+
+def clear_camera_scan_state(*, reset_inputs: bool = True) -> None:
+    """Clear ephemeral in-memory camera capture, OCR, and verification state."""
+    for key in (
+        KEY_SCAN_SIG,
+        KEY_SCAN_EXTRACTION,
+        KEY_SCAN_VERIFICATION,
+    ):
+        st.session_state.pop(key, None)
+    if reset_inputs:
+        st.session_state[KEY_SCAN_NONCE] = int(
+            st.session_state.get(KEY_SCAN_NONCE, 0)
+        ) + 1
+
+
+def clear_bill_upload_state(*, reset_uploader: bool = True) -> None:
+    """Clear ephemeral in-memory bill extraction, review, and verification state."""
+    for key in (
+        KEY_BILL_UPLOAD_SIG,
+        KEY_BILL_EXTRACTION,
+        KEY_BILL_PARSED,
+        KEY_BILL_REVIEW_SIG,
+        KEY_BILL_VERIFICATION,
+    ):
+        st.session_state.pop(key, None)
+    if reset_uploader:
+        st.session_state[KEY_BILL_UPLOADER_NONCE] = int(
+            st.session_state.get(KEY_BILL_UPLOADER_NONCE, 0)
+        ) + 1
 
 
 def navigate_to(section: str) -> None:
-    """Navigate cleanly to one of the six supported sections."""
+    """Navigate cleanly to one of the seven supported dashboard sections."""
     if section not in NAV_SECTIONS:
         return
+    st.session_state[KEY_VIEW_MODE] = "dashboard"
     st.session_state[KEY_NAV] = section
+
+
+def enter_dashboard(section: str = NAV_OVERVIEW) -> None:
+    """Transition from the public landing page into the BatchTrace dashboard."""
+    target = section if section in NAV_SECTIONS else NAV_OVERVIEW
+    st.session_state[KEY_VIEW_MODE] = "dashboard"
+    st.session_state[KEY_NAV] = target
+
+
+def return_to_landing() -> None:
+    """Return from the dashboard to the public landing page."""
+    st.session_state[KEY_VIEW_MODE] = "landing"
 
 
 def open_document_evidence(document_id: str, page_number: int = 1) -> None:

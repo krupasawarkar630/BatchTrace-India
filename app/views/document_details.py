@@ -11,6 +11,7 @@ from app.components import (
     infer_status_tone,
     render_empty_state,
     render_error_panel,
+    render_indicator_summary,
     render_kv_panel,
     render_provenance_strip,
     render_section_header,
@@ -29,6 +30,7 @@ from app.state import (
 )
 from backend.repositories.contracts import PaginationParams
 from backend.services.evidence import SourceLinkInfo, SourceLinkStatus
+from backend.services.suspicious_indicators import evaluate_batch_records
 from backend.services.search import BatchSearchFilters
 
 
@@ -184,6 +186,9 @@ def render_document_details_page(services: ServiceBundle) -> None:
                 title="Normalized Batch Metadata",
             )
             _render_source_link_panel(batch_ev.source_link, b.original_filename)
+            ev_ind_summary = evaluate_batch_records([b])
+            if ev_ind_summary.indicators:
+                render_indicator_summary(ev_ind_summary, title="Batch Evidence Indicators")
             if b.document_id:
                 st.button(
                     f"View Full Document Details ({b.document_id})",

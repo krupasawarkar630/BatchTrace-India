@@ -9,6 +9,7 @@ from app.components import (
     render_batch_card,
     render_empty_state,
     render_error_panel,
+    render_indicator_summary,
     render_section_header,
     render_unavailable_state,
     safe_error_message,
@@ -33,6 +34,7 @@ from app.state import (
 )
 from backend.repositories.contracts import PaginationParams
 from backend.services.search import BATCH_SORT_OPTIONS, BatchSearchFilters
+from backend.services.suspicious_indicators import evaluate_batch_records
 
 
 def render_batch_search_page(services: ServiceBundle) -> None:
@@ -188,6 +190,13 @@ def render_batch_search_page(services: ServiceBundle) -> None:
     exact_items = [b for b in result.items if b.match_rank == 0]
     partial_items = [b for b in result.items if b.match_rank == 1]
     filtered_items = [b for b in result.items if b.match_rank not in (0, 1)]
+
+    batch_ind_summary = evaluate_batch_records(
+        result.items,
+        submitted_batch_number=result.normalized_batch_query,
+    )
+    if batch_ind_summary.indicators:
+        render_indicator_summary(batch_ind_summary, title="Batch Search Indicators")
 
     groups = [
         ("Exact Normalized Matches", exact_items),

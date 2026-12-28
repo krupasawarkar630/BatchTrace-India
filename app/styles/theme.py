@@ -810,6 +810,381 @@ def build_css() -> str:
     height: 0.55rem;
   }}
 
+  .bt-hero-tagline {{
+    font-family: var(--bt-serif);
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: var(--bt-slate-dark);
+    margin: 0.15rem 0 0.45rem 0;
+    line-height: 1.35;
+  }}
+
+  .bt-entry-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: var(--bt-radius);
+    padding: 0.9rem 0.95rem 0.75rem 0.95rem;
+    box-shadow: var(--bt-shadow-sm);
+    min-height: 132px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin-bottom: 0.45rem;
+  }}
+
+  .bt-entry-card--active {{
+    border-color: var(--bt-slate);
+    border-top: 3px solid var(--bt-slate);
+  }}
+
+  .bt-entry-title {{
+    font-size: 0.96rem;
+    font-weight: 650;
+    color: var(--bt-graphite);
+    margin: 0.35rem 0 0.25rem 0;
+  }}
+
+  .bt-entry-desc {{
+    font-size: 0.8rem;
+    color: var(--bt-ink-2);
+    line-height: 1.42;
+    margin: 0;
+  }}
+
+  .bt-trust-box {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-left: 4px solid var(--bt-sage);
+    border-radius: var(--bt-radius);
+    padding: 0.95rem 1.15rem;
+    box-shadow: var(--bt-shadow-sm);
+    margin: 0.45rem 0 1.05rem 0;
+  }}
+
+  .bt-trust-title {{
+    font-family: var(--bt-serif);
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--bt-graphite);
+    margin: 0 0 0.4rem 0;
+  }}
+
+  .bt-trust-list {{
+    margin: 0;
+    padding-left: 1.15rem;
+    font-size: 0.84rem;
+    color: var(--bt-graphite);
+    line-height: 1.55;
+  }}
+
+  /* =====================================================================
+     ENTERPRISE SAAS LANDING PAGE
+     ===================================================================== */
+  .bt-lp-topbar {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0 0.85rem 0;
+    border-bottom: 1px solid var(--bt-sand);
+    margin-bottom: 1.5rem;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }}
+
+  .bt-lp-brand {{
+    font-family: var(--bt-serif);
+    font-size: 1.18rem;
+    font-weight: 700;
+    color: #1B2A4A;
+    letter-spacing: -0.01em;
+  }}
+
+  .bt-lp-brand-sub {{
+    font-family: var(--bt-sans);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bt-slate);
+    margin-left: 0.55rem;
+  }}
+
+  .bt-lp-links {{
+    display: flex;
+    gap: 1.35rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }}
+
+  .bt-lp-links a {{
+    font-size: 0.84rem;
+    font-weight: 550;
+    color: var(--bt-ink-2);
+    text-decoration: none;
+  }}
+
+  .bt-lp-links a:hover {{
+    color: #1B2A4A;
+  }}
+
+  .bt-lp-hero-panel {{
+    background: linear-gradient(135deg, #ECEEF7 0%, #E7EFF7 58%, #F8F7F3 100%);
+    border: 1px solid var(--bt-border);
+    border-radius: 8px;
+    padding: 2rem 2.1rem;
+    box-shadow: 0 8px 24px rgba(27, 42, 74, 0.06);
+    margin-bottom: 1.35rem;
+  }}
+
+  .bt-lp-eyebrow {{
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--bt-slate-dark);
+    margin-bottom: 0.55rem;
+  }}
+
+  .bt-lp-h1 {{
+    font-family: var(--bt-serif);
+    font-size: 2.05rem;
+    font-weight: 700;
+    line-height: 1.18;
+    color: #1B2A4A;
+    margin: 0 0 0.85rem 0;
+  }}
+
+  .bt-lp-lead {{
+    font-size: 0.96rem;
+    line-height: 1.6;
+    color: var(--bt-graphite);
+    margin: 0;
+  }}
+
+  .bt-lp-mock {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    box-shadow: 0 10px 28px rgba(27, 42, 74, 0.08);
+  }}
+
+  .bt-lp-mock-head {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--bt-sand);
+    margin-bottom: 0.65rem;
+    font-size: 0.76rem;
+    font-weight: 650;
+    color: #1B2A4A;
+  }}
+
+  .bt-lp-mock-row {{
+    display: grid;
+    grid-template-columns: 1.4fr 0.9fr 1.1fr;
+    gap: 0.5rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid #F1EFE9;
+    font-size: 0.78rem;
+    align-items: center;
+  }}
+
+  .bt-lp-mock-row:last-child {{
+    border-bottom: none;
+  }}
+
+  .bt-lp-section-title {{
+    font-family: var(--bt-serif);
+    font-size: 1.32rem;
+    font-weight: 700;
+    color: #1B2A4A;
+    margin: 1.65rem 0 0.35rem 0;
+  }}
+
+  .bt-lp-section-sub {{
+    font-size: 0.88rem;
+    color: var(--bt-ink-2);
+    margin: 0 0 0.95rem 0;
+  }}
+
+  .bt-lp-card {{
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: 8px;
+    padding: 1.05rem 1.15rem;
+    box-shadow: 0 2px 8px rgba(27, 42, 74, 0.04);
+    height: 100%;
+  }}
+
+  .bt-lp-card-num {{
+    font-family: var(--bt-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--bt-champagne);
+    margin-bottom: 0.35rem;
+  }}
+
+  .bt-lp-card-title {{
+    font-size: 0.95rem;
+    font-weight: 650;
+    color: #1B2A4A;
+    margin-bottom: 0.3rem;
+  }}
+
+  .bt-lp-card-body {{
+    font-size: 0.82rem;
+    color: var(--bt-ink-2);
+    line-height: 1.5;
+    margin: 0;
+  }}
+
+  .bt-lp-closing {{
+    background: linear-gradient(135deg, #1B2A4A 0%, #2C4167 100%);
+    color: var(--bt-white);
+    border-radius: 8px;
+    padding: 1.8rem 2rem;
+    margin: 1.6rem 0 0.8rem 0;
+    box-shadow: 0 8px 24px rgba(27, 42, 74, 0.12);
+  }}
+
+  .bt-lp-closing h3 {{
+    font-family: var(--bt-serif);
+    font-size: 1.45rem;
+    color: var(--bt-white);
+    margin: 0 0 0.4rem 0;
+  }}
+
+  .bt-lp-closing p {{
+    font-size: 0.88rem;
+    color: #DCE5F2;
+    margin: 0;
+  }}
+
+  /* Pharmaceutical visual composition & subtle animations */
+  @keyframes bt-fade-up {{
+    from {{ opacity: 0; transform: translateY(8px); }}
+    to {{ opacity: 1; transform: translateY(0); }}
+  }}
+
+  @keyframes bt-scan-sweep {{
+    0% {{ top: 8%; opacity: 0.35; }}
+    50% {{ top: 84%; opacity: 0.9; }}
+    100% {{ top: 8%; opacity: 0.35; }}
+  }}
+
+  @keyframes bt-panel-highlight {{
+    0%, 100% {{ box-shadow: 0 10px 28px rgba(27, 42, 74, 0.08); border-color: var(--bt-border); }}
+    50% {{ box-shadow: 0 12px 32px rgba(101, 125, 155, 0.16); border-color: var(--bt-mist); }}
+  }}
+
+  @keyframes bt-status-pulse {{
+    0%, 100% {{ opacity: 1; }}
+    50% {{ opacity: 0.72; }}
+  }}
+
+  .bt-lp-visual-stage {{
+    animation: bt-fade-up 0.55s ease-out both;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }}
+
+  .bt-lp-mock {{
+    animation: bt-panel-highlight 5s ease-in-out infinite;
+  }}
+
+  .bt-lp-status-live {{
+    animation: bt-status-pulse 3.2s ease-in-out infinite;
+  }}
+
+  .bt-lp-pharma-card {{
+    background: linear-gradient(145deg, #FFFFFF 0%, #F3F5FA 100%);
+    border: 1px solid var(--bt-border);
+    border-radius: 8px;
+    padding: 0.95rem 1.05rem;
+    box-shadow: 0 6px 18px rgba(27, 42, 74, 0.05);
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 0.9rem;
+    align-items: center;
+  }}
+
+  .bt-blister-pack {{
+    background: linear-gradient(135deg, #EAECEF 0%, #DFE5EE 100%);
+    border: 1px solid #C6CEDB;
+    border-radius: 6px;
+    padding: 0.55rem;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.38rem;
+  }}
+
+  .bt-blister-cell {{
+    background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #D9E2EE 85%);
+    border: 1px solid #B7C3D4;
+    border-radius: 999px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }}
+
+  .bt-capsule {{
+    width: 14px;
+    height: 7px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #657D9B 50%, #E8E5DC 50%);
+    border: 1px solid rgba(27, 42, 74, 0.25);
+  }}
+
+  .bt-capsule--sage {{
+    background: linear-gradient(90deg, #A9B7A1 50%, #FFFFFF 50%);
+  }}
+
+  .bt-barcode-box {{
+    position: relative;
+    background-color: var(--bt-white);
+    border: 1px solid var(--bt-border);
+    border-radius: 6px;
+    padding: 0.55rem 0.65rem;
+    overflow: hidden;
+  }}
+
+  .bt-barcode-bars {{
+    height: 28px;
+    background: repeating-linear-gradient(
+      90deg,
+      #1B2A4A 0px, #1B2A4A 2px,
+      transparent 2px, transparent 5px,
+      #1B2A4A 5px, #1B2A4A 6px,
+      transparent 6px, transparent 9px,
+      #1B2A4A 9px, #1B2A4A 12px,
+      transparent 12px, transparent 14px
+    );
+    opacity: 0.86;
+  }}
+
+  .bt-scan-line {{
+    position: absolute;
+    left: 4%;
+    right: 4%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #657D9B, #A9B7A1, transparent);
+    box-shadow: 0 0 6px rgba(101, 125, 155, 0.55);
+    animation: bt-scan-sweep 3.4s ease-in-out infinite;
+  }}
+
+  @media (prefers-reduced-motion: reduce) {{
+    .bt-lp-visual-stage,
+    .bt-lp-mock,
+    .bt-lp-status-live,
+    .bt-scan-line {{
+      animation: none !important;
+    }}
+  }}
+
   /* =====================================================================
      MAIN CONTENT BUTTONS (Streamlit 1.69.0 stBaseButton-* selectors)
      ===================================================================== */
