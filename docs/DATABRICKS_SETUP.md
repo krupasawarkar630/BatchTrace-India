@@ -14,8 +14,8 @@ To prevent misleading claims, this guide keeps four categories strictly separate
 | --- | --- |
 | **1. Confirmed local project configuration** | Local `DEMO` mode, `backend/core/config.py` validation, `.env.example`, truthful `backend/core/status.py`, `.gitignore` rules, and GitHub Actions CI definition (`.github/workflows/ci.yml`) exist. Local `.venv` runs **Python 3.12.10** (compatible with `databricks-sql-connector >= 3.9` per PyPI). **No** `.env`, **no** `~/.databrickscfg`, **no** Databricks environment variables, **no** `databricks` CLI, and **no** `databricks-sql-connector` / `databricks-sdk` are currently present locally. |
 | **2. Capabilities documented by Databricks** | Official docs describe serverless-only compute, 1× `2X-Small` SQL Warehouse, Unity Catalog & Volumes, up to 3 Databricks Apps (24-hour auto-stop), fair-usage quotas, restricted outbound internet, 5 concurrent job tasks, 1 active Lakeflow pipeline per type, and no GPU serving / no SLA. See [Section 7](#7-free-edition-limitations--design-implications) and [Official References](#official-references). |
-| **3. Capabilities actually verified in the owner's workspace** | **None yet — all workspace capabilities are `NOT YET VERIFIED`.** No workspace access, resource creation, or live query has been executed from this repository. Use the checklist in [Section 8](#8-workspace-readiness-checklist) to record real findings. |
-| **4. Future capabilities not yet implemented** | Installing `databricks-sql-connector` (Prompt 12), live `SELECT 1` connectivity diagnostics (Prompt 12), Bronze → Silver → Gold PySpark/SQL scripts in `databricks/` (Prompts 7, 10, 11), repository adapter queries (Prompt 12), `DATABRICKS_AUTH_TYPE` / `DATABRICKS_WAREHOUSE_ID` support (Prompts 12 & 22), and Databricks Apps deployment using the app's built-in service principal (Prompts 22–23). |
+| **3. Capabilities actually verified in the owner's workspace (synthetic fixtures only)** | **Confirmed:** Unity Catalog `batchtrace_dev`, schemas `bronze`/`silver`/`gold`, Volume `raw_files`, `2X-Small` Serverless SQL Warehouse, `databricks` CLI authentication, Bronze (`4` tables), Silver (`6` tables + `BatchTrace Silver Transformation` job), and Gold (`6` views + live SQL queries) all verified on `is_synthetic=true` test fixtures. |
+| **4. Capabilities not yet verified** | Hosted **Databricks Apps** deployment, hosted app runtime, deployed smoke tests, anonymous/viewer public access, and real regulatory source ingestion (`cdsco_drug_alerts` remains `PERMISSION_REQUIRED`; `ipc_pvpi` remains `NOT_VERIFIED`). |
 
 ---
 
@@ -204,20 +204,20 @@ Fill in non-secret observations only (**Confirmed** / **Unavailable** / **Not Ye
 
 | # | Check | Status | Notes (non-secret only) |
 | --- | --- | --- | --- |
-| 1 | Databricks Free Edition account active & workspace opens | `Not Yet Verified` | |
-| 2 | Serverless Python notebook runs `SELECT 1` | `Not Yet Verified` | |
-| 3 | SQL Warehouse exists / starts (`2X-Small` serverless) | `Not Yet Verified` | |
-| 4 | SQL Warehouse connection details copied to local gitignored `.env` only | `Not Yet Verified` | |
-| 5 | Unity Catalog visible and writable catalog identified | `Not Yet Verified` | |
-| 6 | Can create/use Bronze, Silver, and Gold schemas | `Not Yet Verified` | |
-| 7 | Can create/use a Unity Catalog Volume for raw permitted files | `Not Yet Verified` | |
-| 8 | Delta Lake SQL & PySpark DataFrame APIs work (no RDDs) | `Not Yet Verified` | |
-| 9 | Local auth method confirmed (OAuth U2M preferred; PAT fallback availability) | `Not Yet Verified` | |
-| 10 | Jobs / Workflows available (up to 5 concurrent tasks) | `Not Yet Verified` | |
-| 11 | Databricks Apps menu available & Streamlit app creation permitted | `Not Yet Verified` | |
-| 12 | App resource binding (`SQL warehouse`) & service-principal grants available | `Not Yet Verified` | |
-| 13 | Intended judge/viewer access to deployed app checked | `Not Yet Verified` | |
-| 14 | Live `SELECT 1` via `databricks-sql-connector` executed *(Prompt 12)* | `Not Yet Verified` | Blocked until Prompt 12 |
+| 1 | Databricks Free Edition account active & workspace opens | `Confirmed` | Verified in owner workspace |
+| 2 | Serverless Python notebook runs `SELECT 1` | `Confirmed` | Serverless Jobs & SQL Warehouse verified |
+| 3 | SQL Warehouse exists / starts (`2X-Small` serverless) | `Confirmed` | `Serverless Starter Warehouse` (`2XS`) |
+| 4 | SQL Warehouse connection details copied to local gitignored `.env` only | `Confirmed` | Kept local/gitignored only |
+| 5 | Unity Catalog visible and writable catalog identified | `Confirmed` | `batchtrace_dev` |
+| 6 | Can create/use Bronze, Silver, and Gold schemas | `Confirmed` | `bronze`, `silver`, `gold` populated with synthetic data |
+| 7 | Can create/use a Unity Catalog Volume for raw permitted files | `Confirmed` | `batchtrace_dev.bronze.raw_files` |
+| 8 | Delta Lake SQL & PySpark DataFrame APIs work (no RDDs) | `Confirmed` | Bronze, Silver, and Gold verified |
+| 9 | Local auth method confirmed (OAuth U2M preferred; PAT fallback availability) | `Confirmed` | `databricks` CLI authenticated |
+| 10 | Jobs / Workflows available (up to 5 concurrent tasks) | `Confirmed` | `BatchTrace Silver Transformation` succeeded |
+| 11 | Databricks Apps menu available & Streamlit app creation permitted | `Not Yet Verified` | Pending hosted App creation |
+| 12 | App resource binding (`SQL warehouse`) & service-principal grants available | `Not Yet Verified` | Pending hosted App creation |
+| 13 | Intended judge/viewer access to deployed app checked | `Not Yet Verified` | Pending hosted App creation |
+| 14 | Live `SELECT 1` via `databricks-sql-connector` executed | `Not Yet Verified` | Pending hosted App / connector test |
 
 ---
 

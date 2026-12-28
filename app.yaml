@@ -14,3 +14,9 @@ env:
     value: "oauth-m2m"
   - name: DATABRICKS_WAREHOUSE_ID
     valueFrom: "sql-warehouse"
+  - name: DATABRICKS_CATALOG
+    value: "batchtrace_dev"
+  - name: DATABRICKS_SCHEMA_SILVER
+    value: "silver"
+  - name: DATABRICKS_SCHEMA_GOLD
+    value: "gold"

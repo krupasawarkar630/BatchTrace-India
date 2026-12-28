@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import time
 from typing import Any, Callable, Iterator, Mapping, Optional
+from urllib.parse import urlsplit
 
 from backend.core.config import AppMode, DEFAULT_DOTENV_PATH, load_config, parse_dotenv_file
 from backend.core.normalization import normalize_batch_number
@@ -66,18 +67,46 @@ def _validate_host(value: Optional[str]) -> str:
     if not isinstance(value, str) or not value.strip():
         raise RepositoryConfigError(
             "DATABRICKS_HOST is required in DATABRICKS mode. "
-            "Set it to your workspace hostname (without 'https://')."
+            "Set it to your workspace hostname (with or without 'https://')."
         )
     cleaned = value.strip()
     if _looks_like_placeholder(cleaned) or any(ch.isspace() for ch in cleaned):
         raise RepositoryConfigError(
             "DATABRICKS_HOST contains a placeholder or whitespace value."
         )
-    if "://" in cleaned or "/" in cleaned:
+
+    if "://" in cleaned:
+        parsed = urlsplit(cleaned)
+        if parsed.scheme.lower() != "https":
+            raise RepositoryConfigError(
+                "DATABRICKS_HOST must use 'https://' when a URL scheme is provided."
+            )
+        if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+            raise RepositoryConfigError(
+                "DATABRICKS_HOST must not contain embedded credentials."
+            )
+        if parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+            raise RepositoryConfigError(
+                "DATABRICKS_HOST must not contain a path, query, or fragment."
+            )
+        hostname = (parsed.hostname or "").strip().rstrip(".")
+    else:
+        if "@" in cleaned or "?" in cleaned or "#" in cleaned:
+            raise RepositoryConfigError(
+                "DATABRICKS_HOST contains invalid URL components or credentials."
+            )
+        stripped = cleaned.rstrip("/")
+        if "/" in stripped or ":" in stripped:
+            raise RepositoryConfigError(
+                "DATABRICKS_HOST must be a bare workspace hostname without path or port."
+            )
+        hostname = stripped.rstrip(".")
+
+    if not hostname or _looks_like_placeholder(hostname) or "/" in hostname:
         raise RepositoryConfigError(
-            "DATABRICKS_HOST must be a bare hostname without protocol scheme or path."
+            "DATABRICKS_HOST must be a valid workspace hostname."
         )
-    return cleaned
+    return hostname
 
 
 def _validate_http_path(value: Optional[str]) -> str:
@@ -144,7 +173,8 @@ class DatabricksConnectionSettings:
     query_timeout_seconds: float = DEFAULT_QUERY_TIMEOUT_SECONDS
 
     def __post_init__(self) -> None:
-        _validate_host(self.host)
+        normalized_host = _validate_host(self.host)
+        object.__setattr__(self, "host", normalized_host)
         _validate_http_path(self.http_path)
         _validate_identifier(self.catalog, "DATABRICKS_CATALOG")
         _validate_identifier(self.schema_silver, "DATABRICKS_SCHEMA_SILVER")

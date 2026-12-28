@@ -6,7 +6,9 @@
 - Databricks Apps: https://docs.databricks.com/aws/en/dev-tools/databricks-apps/
 - Databricks Free Edition Limitations: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
 
-> **Deployment & Live Verification Status:** `NOT VERIFIED` — No Databricks App has been created or deployed, and no live workspace commands have been executed. Commands marked **(Illustrative)** are derived from official Databricks documentation and have **not** been executed against a live workspace.
+> **Verification Status:**
+> - **Verified (Synthetic Data Only):** Live Bronze (`4` tables), Silver (`6` tables), and Gold (`6` views + SQL queries) pipeline in `batchtrace_dev` on Databricks Free Edition Serverless.
+> - **Not Yet Verified:** Hosted **Databricks Apps** deployment, hosted application runtime, deployed smoke tests, and anonymous public access. Commands marked **(Illustrative)** below have not been executed as a hosted App deployment.
 
 ---
 
@@ -32,7 +34,7 @@ Install the Databricks CLI (v0.205+ required for Apps) on Windows and verify:
 databricks --version
 ```
 
-*(Note: `databricks` CLI was not installed on this workstation during the Prompt 22 audit.)*
+*(Note: `databricks` CLI is installed and authenticated for workspace inspection; CLI app-deploy commands below remain illustrative until executed.)*
 
 ## D. Authentication Without Exposing Credentials
 
@@ -96,8 +98,11 @@ The Databricks Apps runtime sets the listening port automatically.
 - `BATCHTRACE_MODE=DATABRICKS`
 - `DATABRICKS_AUTH_TYPE=oauth-m2m`
 - `DATABRICKS_WAREHOUSE_ID` bound via `valueFrom: "sql-warehouse"`
+- `DATABRICKS_CATALOG=batchtrace_dev`
+- `DATABRICKS_SCHEMA_SILVER=silver`
+- `DATABRICKS_SCHEMA_GOLD=gold`
 
-**Important Compatibility Note:** Currently, `backend/core/config.py` and `settings_from_env()` require `DATABRICKS_HTTP_PATH` (plus `DATABRICKS_HOST`, `DATABRICKS_CATALOG`, `DATABRICKS_SCHEMA_SILVER`, `DATABRICKS_SCHEMA_GOLD`). Until `settings_from_env()` derives `/sql/1.0/warehouses/<DATABRICKS_WAREHOUSE_ID>` automatically, set `DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>` and the catalog/schema variables in the App environment configuration (non-secret).
+`backend/core/config.py` (`load_config()`) and `settings_from_env()` automatically derive `DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<DATABRICKS_WAREHOUSE_ID>` from `DATABRICKS_WAREHOUSE_ID`, and accept `DATABRICKS_HOST` as either a bare hostname or an `https://` URL. `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET` are injected at runtime by Databricks Apps.
 
 ## J. App Logs and Troubleshooting
 

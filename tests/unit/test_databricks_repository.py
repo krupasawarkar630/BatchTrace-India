@@ -163,7 +163,7 @@ def test_settings_validation_and_repr_hides_host_and_secrets() -> None:
 
     with pytest.raises(RepositoryConfigError):
         DatabricksConnectionSettings(
-            host="https://bad-host.invalid",
+            host="http://bad-host.invalid",
             http_path="/sql/1.0/warehouses/x",
             catalog="c",
             schema_silver="s",
@@ -749,3 +749,80 @@ def test_settings_from_env_derives_http_path_from_databricks_warehouse_id() -> N
     )
     assert settings.auth_type == "oauth-m2m"
     assert settings.http_path == "/sql/1.0/warehouses/wh_apps_001"
+
+
+def test_validate_host_normalizes_https_and_rejects_unsafe_forms() -> None:
+    for raw, expected in (
+        ("ws.cloud.databricks.com", "ws.cloud.databricks.com"),
+        ("https://ws.cloud.databricks.com", "ws.cloud.databricks.com"),
+        ("https://ws.cloud.databricks.com/", "ws.cloud.databricks.com"),
+        ("ws.cloud.databricks.com/", "ws.cloud.databricks.com"),
+    ):
+        cfg = DatabricksConnectionSettings(
+            host=raw,
+            http_path="/sql/1.0/warehouses/wh_apps_001",
+            catalog="batchtrace_dev",
+            schema_silver="silver",
+            schema_gold="gold",
+        )
+        assert cfg.host == expected
+
+    for bad_host in (
+        "",
+        "   ",
+        "<your-host>",
+        "http://ws.cloud.databricks.com",
+        "ftp://ws.cloud.databricks.com",
+        "https://user:secret@ws.cloud.databricks.com",
+        "user@ws.cloud.databricks.com",
+        "https://ws.cloud.databricks.com/sql",
+        "ws.cloud.databricks.com/sql",
+        "https://ws.cloud.databricks.com?a=1",
+        "https://ws.cloud.databricks.com#frag",
+        "ws.cloud.databricks.com:443",
+    ):
+        with pytest.raises(RepositoryConfigError):
+            DatabricksConnectionSettings(
+                host=bad_host,
+                http_path="/sql/1.0/warehouses/wh_apps_001",
+                catalog="batchtrace_dev",
+                schema_silver="silver",
+                schema_gold="gold",
+            )
+
+
+def test_databricks_apps_runtime_env_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.state import build_service_bundle
+    from backend.core.config import load_config
+
+    runtime_env = {
+        "BATCHTRACE_MODE": "DATABRICKS",
+        "DATABRICKS_AUTH_TYPE": "oauth-m2m",
+        "DATABRICKS_HOST": "https://ws.cloud.databricks.com/",
+        "DATABRICKS_WAREHOUSE_ID": "wh_apps_001",
+        "DATABRICKS_CATALOG": "batchtrace_dev",
+        "DATABRICKS_SCHEMA_SILVER": "silver",
+        "DATABRICKS_SCHEMA_GOLD": "gold",
+        "DATABRICKS_CLIENT_ID": "sp-client-id-dummy",
+        "DATABRICKS_CLIENT_SECRET": "sp-client-secret-dummy",
+    }
+    for k, v in runtime_env.items():
+        monkeypatch.setenv(k, v)
+
+    settings = settings_from_env(load_dotenv=False)
+    assert settings.host == "ws.cloud.databricks.com"
+    assert settings.http_path == "/sql/1.0/warehouses/wh_apps_001"
+    assert settings.catalog == "batchtrace_dev"
+    assert settings.schema_silver == "silver"
+    assert settings.schema_gold == "gold"
+    assert settings.auth_type == "oauth-m2m"
+
+    app_cfg = load_config(load_dotenv=False, validate=True)
+    bundle = build_service_bundle(app_cfg)
+    assert bundle.is_available
+    assert bundle.init_error is None
+    assert bundle.search is not None
+    assert bundle.evidence is not None
+    assert bundle.export is not None
+    assert bundle.analytics is not None
+    assert bundle.pipeline_health is not None
