@@ -867,3 +867,54 @@ def test_structured_error_logging_redacts_secrets_and_preserves_classification(
     assert pat_tok not in sanitized
     assert "pass1234" not in sanitized
     assert "[REDACTED]" in sanitized
+
+
+def test_oauth_connect_failures_and_generic_connect_classification() -> None:
+    from app.components.widgets import safe_error_message
+    from backend.repositories.exceptions import RepositoryError, configure_databricks_logger
+
+    # 1. OAuth M2M / OIDC rejections -> PermissionDeniedError (never WarehouseUnavailableError).
+    for oauth_msg in (
+        "default auth: oauth-m2m: invalid_client",
+        "OIDC token endpoint rejected request: invalid_grant",
+        "oauth-m2m unauthorized_client during token exchange",
+    ):
+        err = classify_connector_error(ValueError(oauth_msg), phase="connect")
+        assert isinstance(err, PermissionDeniedError), oauth_msg
+        assert "authentication or access authorization failed" in safe_error_message(err).lower()
+
+    # 2. Generic TLS / DNS / HTTP 404 / generic connect failures -> generic RepositoryError.
+    for generic_msg in (
+        "SSL: CERTIFICATE_VERIFY_FAILED certificate verify failed",
+        "NameResolutionError: Failed to resolve hostname",
+        "404 Not Found from endpoint",
+        "Unexpected socket EOF during handshake",
+    ):
+        err = classify_connector_error(RuntimeError(generic_msg), phase="connect")
+        assert type(err) is RepositoryError, generic_msg
+        assert not isinstance(err, WarehouseUnavailableError), generic_msg
+        assert not isinstance(err, PermissionDeniedError), generic_msg
+        assert "unavailable or stopped" not in safe_error_message(err).lower()
+
+    # 3. Genuine warehouse stopped/starting and 502/503/504 -> WarehouseUnavailableError (or ConnectionTimeoutError on 504 Timeout).
+    for wh_msg in (
+        "SQL warehouse is stopped",
+        "Warehouse is currently starting up",
+        "502 Bad Gateway",
+        "503 Service Unavailable",
+        "HTTP 504 error",
+    ):
+        err = classify_connector_error(RuntimeError(wh_msg), phase="connect")
+        assert isinstance(err, WarehouseUnavailableError), wh_msg
+        assert "unavailable or stopped" in safe_error_message(err).lower()
+
+    err_504 = classify_connector_error(RuntimeError("504 Gateway Timeout"), phase="connect")
+    assert isinstance(err_504, (WarehouseUnavailableError, ConnectionTimeoutError))
+
+    # 4. Logger configuration is idempotent across repeated calls / Streamlit reruns.
+    log_a = configure_databricks_logger()
+    count_before = len(log_a.handlers)
+    log_b = configure_databricks_logger()
+    assert log_a is log_b
+    assert len(log_b.handlers) == count_before
+    assert count_before >= 1

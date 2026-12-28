@@ -10,9 +10,24 @@ from datetime import datetime, timezone
 import json
 import logging
 import re
+import sys
 from typing import Iterable, Optional
 
-logger = logging.getLogger("batchtrace.databricks")
+
+def configure_databricks_logger() -> logging.Logger:
+    """Configure `batchtrace.databricks` idempotently so structured logs reach Render."""
+    target = logging.getLogger("batchtrace.databricks")
+    target.setLevel(logging.INFO)
+    if not any(getattr(h, "_batchtrace_databricks_handler", False) for h in target.handlers):
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        setattr(handler, "_batchtrace_databricks_handler", True)
+        target.addHandler(handler)
+    return target
+
+
+logger = configure_databricks_logger()
 
 _SENSITIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-+/=]+"),
@@ -109,6 +124,27 @@ def classify_connector_error(
     if any(
         token in raw_msg
         for token in (
+            "warehouse",
+            "cluster",
+            "starting",
+            "stopped",
+            "not running",
+            "503",
+            "502",
+            "504",
+            "gateway timeout",
+            "service unavailable",
+            "temporarily unavailable",
+        )
+    ):
+        return WarehouseUnavailableError(
+            "The Databricks SQL Warehouse is currently unavailable or unreachable. "
+            "Confirm DATABRICKS_HOST, DATABRICKS_HTTP_PATH, and warehouse running state."
+        )
+
+    if any(
+        token in raw_msg
+        for token in (
             "permission denied",
             "insufficient privilege",
             "unauthorized",
@@ -119,6 +155,14 @@ def classify_connector_error(
             "user does not have",
             "not authorized",
             "authentication",
+            "invalid_client",
+            "invalid_grant",
+            "unauthorized_client",
+            "invalid_token",
+            "access_denied",
+            "oauth-m2m",
+            "default auth:",
+            "oidc",
         )
     ):
         return PermissionDeniedError(
@@ -161,35 +205,10 @@ def classify_connector_error(
             "Verify view schemas and query parameter names."
         )
 
-    if any(
-        token in raw_msg
-        for token in (
-            "warehouse",
-            "cluster",
-            "starting",
-            "stopped",
-            "not running",
-            "503",
-            "502",
-            "504",
-            "gateway timeout",
-            "service unavailable",
-            "temporarily unavailable",
-            "connection refused",
-            "name or service not known",
-            "failed to establish a new connection",
-            "max retries exceeded",
-        )
-    ):
-        return WarehouseUnavailableError(
-            "The Databricks SQL Warehouse is currently unavailable or unreachable. "
-            "Confirm DATABRICKS_HOST, DATABRICKS_HTTP_PATH, and warehouse running state."
-        )
-
     if phase == "connect":
-        return WarehouseUnavailableError(
-            "Could not establish a connection to the Databricks SQL Warehouse. "
-            "Verify network access, host/HTTP path, and authentication configuration."
+        return RepositoryError(
+            "Could not establish a connection to Databricks SQL. "
+            "Verify network/TLS connectivity, host/HTTP path, and authentication configuration."
         )
     return RepositoryError(
         "Databricks repository query failed. Check workspace logs and configuration."
@@ -206,4 +225,5 @@ __all__ = [
     "TableNotFoundError",
     "WarehouseUnavailableError",
     "classify_connector_error",
+    "configure_databricks_logger",
 ]
