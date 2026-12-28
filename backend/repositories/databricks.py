@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 import math
 import os
 from pathlib import Path
+import threading
 import time
 from typing import Any, Callable, Iterator, Mapping, Optional
 from urllib.parse import urlsplit
@@ -48,14 +49,14 @@ from ingestion.bronze import BronzeConfigError, validate_sql_identifier
 
 SUPPORTED_AUTH_TYPES: tuple[str, ...] = ("oauth-u2m", "oauth-m2m", "pat")
 DEFAULT_AUTH_TYPE = "oauth-u2m"
-DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 60.0
 DEFAULT_QUERY_TIMEOUT_SECONDS = 60.0
 MAX_TIMEOUT_SECONDS = 300.0
 MAX_ANALYTICS_ROWS = 500
-DEFAULT_READ_MAX_ATTEMPTS = 2
-MAX_READ_ATTEMPTS = 3
-DEFAULT_RETRY_BACKOFF_SECONDS = 0.25
-MAX_RETRY_BACKOFF_SECONDS = 5.0
+DEFAULT_READ_MAX_ATTEMPTS = 4
+MAX_READ_ATTEMPTS = 5
+DEFAULT_RETRY_BACKOFF_SECONDS = 2.0
+MAX_RETRY_BACKOFF_SECONDS = 30.0
 _TRANSIENT_READ_ERRORS = (WarehouseUnavailableError, ConnectionTimeoutError)
 
 
@@ -480,6 +481,7 @@ class DatabricksRepository:
         max_read_attempts: int = DEFAULT_READ_MAX_ATTEMPTS,
         retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
         sleep_fn: Optional[Callable[[float], None]] = None,
+        reuse_connection: bool = False,
     ) -> None:
         if (
             isinstance(max_read_attempts, bool)
@@ -505,10 +507,24 @@ class DatabricksRepository:
         self._max_read_attempts = max_read_attempts
         self._retry_backoff_seconds = float(retry_backoff_seconds)
         self._sleep_fn = sleep_fn or time.sleep
+        self._reuse_connection = bool(reuse_connection)
+        self._conn_lock = threading.RLock()
+        self._shared_connection: Any = None
 
     @property
     def settings(self) -> DatabricksConnectionSettings:
         return self._settings
+
+    def close(self) -> None:
+        """Close any retained reusable SQL connection safely."""
+        with self._conn_lock:
+            conn = self._shared_connection
+            self._shared_connection = None
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     @contextmanager
     def _open_cursor(self) -> Iterator[tuple[Any, tuple[Optional[str], ...]]]:
@@ -517,31 +533,62 @@ class DatabricksRepository:
         secrets = auth.secret_values()
         kwargs = _build_connect_kwargs(self._settings, auth)
 
-        connection = None
-        cursor = None
-        try:
-            connection = self._connect_fn(**kwargs)
-        except Exception as exc:
-            raise classify_connector_error(exc, phase="connect", secret_values=secrets) from None
+        if not self._reuse_connection:
+            connection = None
+            cursor = None
+            try:
+                connection = self._connect_fn(**kwargs)
+            except Exception as exc:
+                raise classify_connector_error(exc, phase="connect", secret_values=secrets) from None
 
-        try:
-            cursor = connection.cursor()
-            yield cursor, secrets
-        except RepositoryError:
-            raise
-        except Exception as exc:
-            raise classify_connector_error(exc, phase="query", secret_values=secrets) from None
-        finally:
-            if cursor is not None:
+            try:
+                cursor = connection.cursor()
+                yield cursor, secrets
+            except RepositoryError:
+                raise
+            except Exception as exc:
+                raise classify_connector_error(exc, phase="query", secret_values=secrets) from None
+            finally:
+                if cursor is not None:
+                    try:
+                        cursor.close()
+                    except Exception:
+                        pass
+                if connection is not None:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
+            return
+
+        with self._conn_lock:
+            connection = self._shared_connection
+            if connection is None:
                 try:
-                    cursor.close()
-                except Exception:
-                    pass
-            if connection is not None:
-                try:
-                    connection.close()
-                except Exception:
-                    pass
+                    connection = self._connect_fn(**kwargs)
+                    self._shared_connection = connection
+                except Exception as exc:
+                    self._shared_connection = None
+                    raise classify_connector_error(
+                        exc, phase="connect", secret_values=secrets
+                    ) from None
+
+            cursor = None
+            try:
+                cursor = connection.cursor()
+                yield cursor, secrets
+            except RepositoryError:
+                self.close()
+                raise
+            except Exception as exc:
+                self.close()
+                raise classify_connector_error(exc, phase="query", secret_values=secrets) from None
+            finally:
+                if cursor is not None:
+                    try:
+                        cursor.close()
+                    except Exception:
+                        pass
 
     def _fetch_all_once(
         self,
@@ -575,14 +622,17 @@ class DatabricksRepository:
         *,
         max_rows: Optional[int] = None,
     ) -> list[dict[str, Any]]:
-        """Execute an idempotent read query with bounded retry on transient connection/warehouse errors."""
+        """Execute an idempotent read query with bounded exponential-backoff retry."""
         for attempt in range(1, self._max_read_attempts + 1):
             try:
                 return self._fetch_all_once(query, parameters, max_rows=max_rows)
             except _TRANSIENT_READ_ERRORS:
                 if attempt >= self._max_read_attempts:
                     raise
-                delay = self._retry_backoff_seconds * attempt
+                delay = min(
+                    MAX_RETRY_BACKOFF_SECONDS,
+                    self._retry_backoff_seconds * (2 ** (attempt - 1)),
+                )
                 if delay > 0:
                     self._sleep_fn(delay)
         return []  # pragma: no cover

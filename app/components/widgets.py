@@ -10,6 +10,13 @@ import pandas as pd
 import streamlit as st
 
 from backend.core.config import AppMode
+from backend.repositories.cache import (
+    STATE_CACHED,
+    STATE_CONNECTING,
+    STATE_LIVE,
+    STATE_UNAVAILABLE,
+    CacheStatusSnapshot,
+)
 from backend.repositories.contracts import BatchSearchItem, DocumentSummary
 from backend.repositories.exceptions import (
     ConnectionTimeoutError,
@@ -92,6 +99,63 @@ def render_disclaimer() -> None:
         "</div>",
         unsafe_allow_html=True,
     )
+
+
+def connection_status_html(status: CacheStatusSnapshot) -> str:
+    """Render HTML for Live, Connecting, Cached Data, or Unavailable connection state."""
+    tone_map = {
+        STATE_LIVE: "ok",
+        STATE_CONNECTING: "info",
+        STATE_CACHED: "warn",
+        STATE_UNAVAILABLE: "err",
+    }
+    tone = tone_map.get(status.state, "info")
+    badge = status_badge_html(status.state, tone)
+
+    if status.state == STATE_LIVE:
+        refresh = (
+            f"Last successful refresh: {html.escape(status.last_refresh_at)}"
+            if status.last_refresh_at
+            else "Connected to Databricks SQL Warehouse."
+        )
+        return (
+            '<div class="bt-mode-banner bt-mode-dbx">'
+            f"{badge}<span>{refresh}</span>"
+            "</div>"
+        )
+    if status.state == STATE_CONNECTING:
+        return (
+            '<div class="bt-mode-banner bt-mode-dbx">'
+            f"{badge}<span>Connecting to Databricks SQL Warehouse (serverless warehouse may be starting)...</span>"
+            "</div>"
+        )
+    if status.state == STATE_CACHED:
+        refresh_str = html.escape(status.last_refresh_at or "Unknown")
+        detail = html.escape(
+            status.last_error_message
+            or "Databricks SQL Warehouse is currently unavailable; showing last successfully retrieved read-only results."
+        )
+        return (
+            '<div class="bt-mode-banner bt-mode-demo">'
+            f"{badge}"
+            f"<span><strong>Cached Data</strong> (Last successful refresh: {refresh_str}). "
+            f"Databricks SQL Warehouse is temporarily unavailable: {detail}</span>"
+            "</div>"
+        )
+    detail = html.escape(
+        status.last_error_message
+        or "Databricks SQL Warehouse is unavailable and no valid cached data is available."
+    )
+    return (
+        '<div class="bt-mode-banner bt-mode-demo">'
+        f"{badge}<span>{detail}</span>"
+        "</div>"
+    )
+
+
+def render_connection_status_banner(status: CacheStatusSnapshot) -> None:
+    """Render the connection state banner (Live, Connecting, Cached Data, Unavailable)."""
+    st.markdown(connection_status_html(status), unsafe_allow_html=True)
 
 
 def render_mode_banner(

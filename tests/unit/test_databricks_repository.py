@@ -826,3 +826,44 @@ def test_databricks_apps_runtime_env_smoke(monkeypatch: pytest.MonkeyPatch) -> N
     assert bundle.export is not None
     assert bundle.analytics is not None
     assert bundle.pipeline_health is not None
+
+
+def test_structured_error_logging_redacts_secrets_and_preserves_classification(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import json
+    import logging
+
+    oauth_secret = "sp_secret_value_abc123"
+    bearer_tok = "eyJhbGciOiJSUzI1NiJ9.fake_jwt_payload"
+    pat_tok = "dapi_synthetic_pat_987654321"
+    raw_exc = RuntimeError(
+        f"401 Unauthorized: Bearer {bearer_tok} client_secret={oauth_secret} "
+        f"token={pat_tok} https://user:pass1234@ws.example.invalid"
+    )
+
+    with caplog.at_level(logging.WARNING, logger="batchtrace.databricks"):
+        classified = classify_connector_error(
+            raw_exc,
+            phase="connect",
+            secret_values=[oauth_secret, pat_tok],
+        )
+
+    assert isinstance(classified, PermissionDeniedError)
+    assert oauth_secret not in str(classified)
+    assert bearer_tok not in str(classified)
+    assert pat_tok not in str(classified)
+    assert "pass1234" not in str(classified)
+
+    assert len(caplog.records) == 1
+    payload = json.loads(caplog.records[0].getMessage())
+    assert payload["event"] == "databricks_connector_error"
+    assert payload["phase"] == "connect"
+    assert payload["exception_type"] == "RuntimeError"
+    assert payload["timestamp"].endswith("Z")
+    sanitized = payload["sanitized_message"]
+    assert oauth_secret not in sanitized
+    assert bearer_tok not in sanitized
+    assert pat_tok not in sanitized
+    assert "pass1234" not in sanitized
+    assert "[REDACTED]" in sanitized

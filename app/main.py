@@ -15,11 +15,13 @@ import streamlit as st
 
 from app.components import (
     render_brand_header,
+    render_connection_status_banner,
     render_disclaimer,
     render_error_panel,
     render_mode_banner,
     status_badge_html,
 )
+from backend.repositories.cache import CacheStatusSnapshot, STATE_CONNECTING
 from app.state import (
     KEY_NAV,
     NAV_ANALYTICS,
@@ -144,6 +146,13 @@ def render_app(
         except ConfigurationError as exc:
             st.error(str(exc))
 
+    conn_slot = None
+    if config.mode is AppMode.DATABRICKS and services.cache_repo is not None:
+        services.cache_repo.begin_render_cycle()
+        conn_slot = st.empty()
+        with conn_slot.container():
+            render_connection_status_banner(CacheStatusSnapshot(state=STATE_CONNECTING))
+
     if active_section == NAV_OVERVIEW:
         render_overview_page(config, services)
     elif active_section == NAV_DOCUMENTS:
@@ -158,6 +167,14 @@ def render_app(
         render_pipeline_monitor_page(services)
     else:
         render_overview_page(config, services)
+
+    if conn_slot is not None and services.cache_repo is not None:
+        snap = services.cache_repo.get_status_snapshot()
+        if snap.queries_executed == 0 and snap.state == STATE_CONNECTING:
+            conn_slot.empty()
+        else:
+            with conn_slot.container():
+                render_connection_status_banner(snap)
 
     # Persistent honest mode banner and scope disclaimer anchored at the page footer.
     st.markdown('<div class="bt-section-gap"></div>', unsafe_allow_html=True)

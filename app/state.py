@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import threading
 from typing import Optional
 
 import streamlit as st
 
-from backend.core.config import AppConfig
+from backend.core.config import AppConfig, AppMode
+from backend.repositories.cache import CachedDatabricksRepository
+from backend.repositories.databricks import DatabricksRepository, settings_from_env
 from backend.repositories.exceptions import RepositoryConfigError, RepositoryError
 from backend.services.analytics import AnalyticsService, create_analytics_service
 from backend.services.evidence import EvidenceService, create_evidence_service
@@ -17,6 +20,9 @@ from backend.services.pipeline_health import (
     create_pipeline_health_service,
 )
 from backend.services.search import SearchService, create_search_service
+
+_REPO_POOL_LOCK = threading.RLock()
+_SHARED_DATABRICKS_REPOS: dict[tuple[str, str, str, str, str, str], CachedDatabricksRepository] = {}
 
 NAV_OVERVIEW = "Overview"
 NAV_DOCUMENTS = "Document Explorer"
@@ -81,6 +87,7 @@ class ServiceBundle:
     export: Optional[ExportService] = None
     analytics: Optional[AnalyticsService] = None
     pipeline_health: Optional[PipelineHealthService] = None
+    cache_repo: Optional[CachedDatabricksRepository] = None
     init_error: Optional[str] = None
 
     @property
@@ -96,9 +103,44 @@ def _safe_init_error(exc: Exception) -> str:
     return "The configured data backend could not be initialized."
 
 
+def _get_or_create_shared_databricks_repo() -> CachedDatabricksRepository:
+    settings = settings_from_env()
+    key = (
+        settings.host,
+        settings.http_path,
+        settings.auth_type,
+        settings.catalog,
+        settings.schema_silver,
+        settings.schema_gold,
+    )
+    with _REPO_POOL_LOCK:
+        cached = _SHARED_DATABRICKS_REPOS.get(key)
+        if cached is None:
+            inner = DatabricksRepository(settings, reuse_connection=True)
+            cached = CachedDatabricksRepository(inner)
+            _SHARED_DATABRICKS_REPOS[key] = cached
+        return cached
+
+
 def build_service_bundle(config: AppConfig) -> ServiceBundle:
     """Create all services strictly bound to `config.mode` without silent fallback."""
     try:
+        if config.mode is AppMode.DATABRICKS:
+            cache_repo = _get_or_create_shared_databricks_repo()
+            search = SearchService(cache_repo, data_mode=AppMode.DATABRICKS)
+            evidence = EvidenceService(cache_repo, data_mode=AppMode.DATABRICKS)
+            export = ExportService(search)
+            analytics = AnalyticsService(cache_repo, data_mode=AppMode.DATABRICKS)
+            pipeline_health = PipelineHealthService(cache_repo, data_mode=AppMode.DATABRICKS)
+            return ServiceBundle(
+                search=search,
+                evidence=evidence,
+                export=export,
+                analytics=analytics,
+                pipeline_health=pipeline_health,
+                cache_repo=cache_repo,
+            )
+
         search = create_search_service(config)
         evidence = create_evidence_service(config)
         export = create_export_service(config)

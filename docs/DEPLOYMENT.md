@@ -128,6 +128,16 @@ The Databricks Apps runtime sets the listening port automatically.
 
 - Redeploy the previous known-good Git commit or workspace source snapshot via `databricks apps deploy`, or stop the app in the Apps UI if a bad configuration is active.
 
+## O. Render Deployment & Gold Cache Persistence
+
+When hosting the Streamlit UI on Render (in `BATCHTRACE_MODE=DATABRICKS` with OAuth M2M):
+
+- **Ephemeral `/tmp` filesystem:** By default, `CachedDatabricksRepository` stores read-only Gold-view cache files under `<tempdir>/batchtrace_gold_cache` (e.g., `/tmp/batchtrace_gold_cache` on Linux/Render). Render's container filesystem is ephemeral — cached files disappear on service restart, redeploy, or container recycling, and are **not shared across multiple Render instances**.
+- **Configuration variables:**
+  - `BATCHTRACE_CACHE_DIR`: Optional directory path for JSON cache files (defaults to `<tempdir>/batchtrace_gold_cache`).
+  - `BATCHTRACE_CACHE_TTL_SECONDS`: Cache entry lifetime in seconds (defaults to `3600.0`). Expired entries are evicted and never served as fallback.
+- **Cache warm-up requirement:** Cache fallback only works after **at least one successful live Databricks query** has populated the cache for that view/query. If the SQL Warehouse is stopped before any query has succeeded on the current container, the UI honestly shows `Unavailable` rather than inventing data.
+
 ---
 
 ## Deployed Smoke-Test Plan (Status: `NOT VERIFIED`)

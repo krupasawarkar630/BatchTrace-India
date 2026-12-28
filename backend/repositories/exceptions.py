@@ -6,7 +6,20 @@ tracebacks in exception messages.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+import json
+import logging
+import re
 from typing import Iterable, Optional
+
+logger = logging.getLogger("batchtrace.databricks")
+
+_SENSITIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-+/=]+"),
+    re.compile(r"\bdapi[A-Za-z0-9_\-]{6,}"),
+    re.compile(r"(?i)((?:client_secret|access_token|password|token)\s*[=:]\s*)[^\s,;'\"]+"),
+    re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"),
+)
 
 
 class RepositoryError(RuntimeError):
@@ -42,11 +55,18 @@ class TableNotFoundError(RepositoryError):
 
 
 def _scrub_secrets(message: str, secret_values: Iterable[Optional[str]]) -> str:
-    """Remove any known secret values from text before constructing safe errors."""
+    """Remove any known secret values and credential patterns before logging or raising."""
     cleaned = message
     for secret in secret_values:
         if isinstance(secret, str) and len(secret) >= 4:
             cleaned = cleaned.replace(secret, "[REDACTED]")
+    for pattern in _SENSITIVE_PATTERNS:
+        if "://" in pattern.pattern:
+            cleaned = pattern.sub(r"\1[REDACTED]@", cleaned)
+        elif pattern.groups >= 1:
+            cleaned = pattern.sub(r"\1[REDACTED]", cleaned)
+        else:
+            cleaned = pattern.sub("[REDACTED]", cleaned)
     return cleaned
 
 
@@ -64,7 +84,16 @@ def classify_connector_error(
         return exc
 
     cls_names = " ".join(c.__name__.lower() for c in type(exc).__mro__)
-    raw_msg = _scrub_secrets(str(exc), secret_values).lower()
+    scrubbed_msg = _scrub_secrets(str(exc), secret_values)
+    raw_msg = scrubbed_msg.lower()
+    log_payload = {
+        "event": "databricks_connector_error",
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "phase": phase,
+        "exception_type": type(exc).__name__,
+        "sanitized_message": scrubbed_msg[:500],
+    }
+    logger.warning(json.dumps(log_payload, ensure_ascii=False, sort_keys=True))
 
     if "timeout" in cls_names or "timed out" in raw_msg or "timeout" in raw_msg:
         if phase == "connect":
@@ -137,8 +166,13 @@ def classify_connector_error(
         for token in (
             "warehouse",
             "cluster",
+            "starting",
+            "stopped",
+            "not running",
             "503",
             "502",
+            "504",
+            "gateway timeout",
             "service unavailable",
             "temporarily unavailable",
             "connection refused",
