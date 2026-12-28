@@ -918,3 +918,66 @@ def test_oauth_connect_failures_and_generic_connect_classification() -> None:
     assert log_a is log_b
     assert len(log_b.handlers) == count_before
     assert count_before >= 1
+
+
+def test_oauth_m2m_requests_restricted_sql_scope_never_all_apis(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import databricks.sdk.core as sdk_core
+    from backend.repositories.databricks import (
+        OAUTH_M2M_SQL_SCOPE,
+        _AuthMaterial,
+        _build_connect_kwargs,
+    )
+
+    captured_cfgs: list[dict] = []
+    captured_scope_strings: list[str] = []
+
+    class _FakeConfig:
+        def __init__(self, **kwargs):
+            captured_cfgs.append(kwargs)
+            self.scopes = kwargs.get("scopes")
+
+        def get_scopes(self):
+            return self.scopes if self.scopes else ["all-apis"]
+
+        def get_scopes_as_string(self):
+            return " ".join(self.get_scopes())
+
+    def _fake_oauth_sp(cfg):
+        captured_scope_strings.append(cfg.get_scopes_as_string())
+        return lambda: {"Authorization": "Bearer fake-token"}
+
+    monkeypatch.setattr(sdk_core, "Config", _FakeConfig)
+    monkeypatch.setattr(sdk_core, "oauth_service_principal", _fake_oauth_sp)
+
+    kwargs = _build_connect_kwargs(
+        _settings(auth_type="oauth-m2m"),
+        _AuthMaterial(
+            auth_type="oauth-m2m",
+            client_id="sp-client-id-dummy",
+            client_secret="sp-client-secret-dummy",
+        ),
+    )
+    provider_factory = kwargs["credentials_provider"]
+    header_provider = provider_factory()
+    assert callable(header_provider)
+    assert len(captured_cfgs) == 1
+    assert captured_cfgs[0]["scopes"] == [OAUTH_M2M_SQL_SCOPE]
+    assert captured_scope_strings == ["sql:restricted-query"]
+    assert "all-apis" not in captured_scope_strings[0]
+
+    # Verify PAT and oauth-u2m remain unchanged.
+    pat_kwargs = _build_connect_kwargs(
+        _settings(auth_type="pat"),
+        _AuthMaterial(auth_type="pat", access_token="dapi_dummy_token"),
+    )
+    assert pat_kwargs["access_token"] == "dapi_dummy_token"
+    assert "credentials_provider" not in pat_kwargs
+
+    u2m_kwargs = _build_connect_kwargs(
+        _settings(auth_type="oauth-u2m"),
+        _AuthMaterial(auth_type="oauth-u2m"),
+    )
+    assert u2m_kwargs["auth_type"] == "databricks-oauth"
+    assert "credentials_provider" not in u2m_kwargs

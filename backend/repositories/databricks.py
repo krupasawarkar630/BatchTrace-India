@@ -49,6 +49,7 @@ from ingestion.bronze import BronzeConfigError, validate_sql_identifier
 
 SUPPORTED_AUTH_TYPES: tuple[str, ...] = ("oauth-u2m", "oauth-m2m", "pat")
 DEFAULT_AUTH_TYPE = "oauth-u2m"
+OAUTH_M2M_SQL_SCOPE = "sql:restricted-query"
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 60.0
 DEFAULT_QUERY_TIMEOUT_SECONDS = 60.0
 MAX_TIMEOUT_SECONDS = 300.0
@@ -361,6 +362,7 @@ def _build_connect_kwargs(
                 host=f"https://{settings.host}",
                 client_id=auth.client_id,
                 client_secret=auth.client_secret,
+                scopes=[OAUTH_M2M_SQL_SCOPE],
             )
             return oauth_service_principal(sdk_cfg)
 
