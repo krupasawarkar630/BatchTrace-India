@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any, Callable, Iterator, Mapping, Optional
 from urllib.parse import urlsplit
+import weakref
 
 from backend.core.config import AppMode, DEFAULT_DOTENV_PATH, load_config, parse_dotenv_file
 from backend.core.normalization import normalize_batch_number
@@ -50,15 +51,35 @@ from ingestion.bronze import BronzeConfigError, validate_sql_identifier
 SUPPORTED_AUTH_TYPES: tuple[str, ...] = ("oauth-u2m", "oauth-m2m", "pat")
 DEFAULT_AUTH_TYPE = "oauth-u2m"
 OAUTH_M2M_SQL_SCOPE = "sql:restricted-query"
-DEFAULT_CONNECT_TIMEOUT_SECONDS = 60.0
-DEFAULT_QUERY_TIMEOUT_SECONDS = 60.0
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 20.0
+DEFAULT_QUERY_TIMEOUT_SECONDS = 30.0
 MAX_TIMEOUT_SECONDS = 300.0
 MAX_ANALYTICS_ROWS = 500
-DEFAULT_READ_MAX_ATTEMPTS = 4
+DEFAULT_READ_MAX_ATTEMPTS = 3
 MAX_READ_ATTEMPTS = 5
-DEFAULT_RETRY_BACKOFF_SECONDS = 2.0
+DEFAULT_RETRY_BACKOFF_SECONDS = 1.0
 MAX_RETRY_BACKOFF_SECONDS = 30.0
+MAX_TRACKED_IDLE_CONNECTIONS = 16
 _TRANSIENT_READ_ERRORS = (WarehouseUnavailableError, ConnectionTimeoutError)
+
+
+class _ThreadConnectionSlot:
+    """Per-thread reusable connection holder tracked via weakref for lifecycle cleanup."""
+
+    __slots__ = ("connection", "in_use", "close_requested", "__weakref__")
+
+    def __init__(self, connection: Any, *, in_use: bool = False) -> None:
+        self.connection = connection
+        self.in_use = in_use
+        self.close_requested = False
+
+
+def _safe_close_connection(connection: Any) -> None:
+    if connection is not None:
+        try:
+            connection.close()
+        except Exception:
+            pass
 
 
 def _looks_like_placeholder(value: str) -> bool:
@@ -510,23 +531,102 @@ class DatabricksRepository:
         self._retry_backoff_seconds = float(retry_backoff_seconds)
         self._sleep_fn = sleep_fn or time.sleep
         self._reuse_connection = bool(reuse_connection)
-        self._conn_lock = threading.RLock()
-        self._shared_connection: Any = None
+        # Metadata lock protects only _tracked_slots and slot flags; never held across network I/O.
+        self._conn_lock = threading.Lock()
+        self._thread_local = threading.local()
+        self._tracked_slots: dict[
+            int, tuple[weakref.ref[_ThreadConnectionSlot], Any, weakref.finalize]
+        ] = {}
 
     @property
     def settings(self) -> DatabricksConnectionSettings:
         return self._settings
 
-    def close(self) -> None:
-        """Close any retained reusable SQL connection safely."""
+    def _on_slot_finalized(self, slot_id: int, connection: Any) -> None:
+        """Deterministic weakref finalizer invoked when a worker thread's slot is collected."""
+        removed = False
         with self._conn_lock:
-            conn = self._shared_connection
-            self._shared_connection = None
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
+            entry = self._tracked_slots.pop(slot_id, None)
+            if entry is not None:
+                removed = True
+        if removed:
+            _safe_close_connection(connection)
+
+    def _close_slot(self, slot: Optional[_ThreadConnectionSlot]) -> None:
+        if slot is None:
+            return
+        if getattr(self._thread_local, "slot", None) is slot:
+            self._thread_local.slot = None
+        conn_to_close: Any = None
+        with self._conn_lock:
+            slot.in_use = False
+            slot.close_requested = True
+            conn_to_close = slot.connection
+            slot.connection = None
+            entry = self._tracked_slots.pop(id(slot), None)
+            if entry is not None:
+                _, _, finalizer = entry
+                finalizer.detach()
+        _safe_close_connection(conn_to_close)
+
+    def _register_slot(self, slot: _ThreadConnectionSlot) -> None:
+        """Register a new slot, prune dead threads, and bound idle tracked connections."""
+        to_close: list[Any] = []
+        slot_id = id(slot)
+        with self._conn_lock:
+            # 1. Prune any slots whose owning thread has already exited.
+            for existing_id, (ref, conn, finalizer) in list(self._tracked_slots.items()):
+                if ref() is None:
+                    self._tracked_slots.pop(existing_id, None)
+                    finalizer.detach()
+                    to_close.append(conn)
+
+            # 2. Enforce an upper bound on tracked idle connections (oldest idle first).
+            if len(self._tracked_slots) >= MAX_TRACKED_IDLE_CONNECTIONS:
+                for existing_id, (ref, conn, finalizer) in list(self._tracked_slots.items()):
+                    if len(self._tracked_slots) < MAX_TRACKED_IDLE_CONNECTIONS:
+                        break
+                    existing_slot = ref()
+                    if existing_slot is None:
+                        self._tracked_slots.pop(existing_id, None)
+                        finalizer.detach()
+                        to_close.append(conn)
+                    elif not existing_slot.in_use:
+                        self._tracked_slots.pop(existing_id, None)
+                        finalizer.detach()
+                        existing_slot.close_requested = True
+                        existing_slot.connection = None
+                        to_close.append(conn)
+
+            # 3. Register the new active slot with a weakref finalizer.
+            ref = weakref.ref(slot)
+            finalizer = weakref.finalize(
+                slot, self._on_slot_finalized, slot_id, slot.connection
+            )
+            self._tracked_slots[slot_id] = (ref, slot.connection, finalizer)
+
+        for conn in to_close:
+            _safe_close_connection(conn)
+
+    def close(self) -> None:
+        """Close all idle/dead connections immediately; defer active ones until query finish."""
+        self._thread_local.slot = None
+        to_close: list[Any] = []
+        with self._conn_lock:
+            for slot_id, (ref, conn, finalizer) in list(self._tracked_slots.items()):
+                slot = ref()
+                if slot is not None and slot.in_use:
+                    # Active query in progress: mark for deterministic cleanup on completion.
+                    slot.close_requested = True
+                    continue
+                self._tracked_slots.pop(slot_id, None)
+                finalizer.detach()
+                if slot is not None:
+                    slot.close_requested = True
+                    slot.connection = None
+                to_close.append(conn)
+        for conn in to_close:
+            _safe_close_connection(conn)
 
     @contextmanager
     def _open_cursor(self) -> Iterator[tuple[Any, tuple[Optional[str], ...]]]:
@@ -556,41 +656,67 @@ class DatabricksRepository:
                         cursor.close()
                     except Exception:
                         pass
-                if connection is not None:
-                    try:
-                        connection.close()
-                    except Exception:
-                        pass
+                _safe_close_connection(connection)
             return
 
-        with self._conn_lock:
-            connection = self._shared_connection
-            if connection is None:
-                try:
-                    connection = self._connect_fn(**kwargs)
-                    self._shared_connection = connection
-                except Exception as exc:
-                    self._shared_connection = None
-                    raise classify_connector_error(
-                        exc, phase="connect", secret_values=secrets
-                    ) from None
+        # Each thread owns an isolated reusable connection slot tracked via weakref so
+        # terminated threads' connections are finalized and never block concurrent requests.
+        slot: Optional[_ThreadConnectionSlot] = getattr(self._thread_local, "slot", None)
+        connection: Any = None
+        if slot is not None:
+            with self._conn_lock:
+                if slot.connection is None or slot.close_requested:
+                    self._thread_local.slot = None
+                    slot = None
+                else:
+                    slot.in_use = True
+                    connection = slot.connection
 
-            cursor = None
+        if slot is None:
             try:
-                cursor = connection.cursor()
-                yield cursor, secrets
-            except RepositoryError:
-                self.close()
-                raise
+                connection = self._connect_fn(**kwargs)
             except Exception as exc:
-                self.close()
-                raise classify_connector_error(exc, phase="query", secret_values=secrets) from None
-            finally:
-                if cursor is not None:
-                    try:
-                        cursor.close()
-                    except Exception:
-                        pass
+                self._thread_local.slot = None
+                raise classify_connector_error(
+                    exc, phase="connect", secret_values=secrets
+                ) from None
+            slot = _ThreadConnectionSlot(connection, in_use=True)
+            self._thread_local.slot = slot
+            self._register_slot(slot)
+
+        cursor = None
+        errored = False
+        try:
+            cursor = connection.cursor()
+            yield cursor, secrets
+        except RepositoryError:
+            errored = True
+            self._close_slot(slot)
+            raise
+        except Exception as exc:
+            errored = True
+            self._close_slot(slot)
+            raise classify_connector_error(exc, phase="query", secret_values=secrets) from None
+        finally:
+            if cursor is not None:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+            if not errored:
+                deferred_conn: Any = None
+                with self._conn_lock:
+                    slot.in_use = False
+                    if slot.close_requested:
+                        if getattr(self._thread_local, "slot", None) is slot:
+                            self._thread_local.slot = None
+                        deferred_conn = slot.connection
+                        slot.connection = None
+                        entry = self._tracked_slots.pop(id(slot), None)
+                        if entry is not None:
+                            _, _, finalizer = entry
+                            finalizer.detach()
+                _safe_close_connection(deferred_conn)
 
     def _fetch_all_once(
         self,

@@ -726,3 +726,111 @@ def test_concurrent_pil_pixel_limit_restoration_and_ocr_defaults() -> None:
 
     assert outcomes == [True] * 10
     assert Image.MAX_IMAGE_PIXELS == original_limit
+
+
+def test_ocr_downscales_large_images_and_serializes_concurrent_inference() -> None:
+    import threading
+    import time
+    from backend.services.bill_upload import (
+        DEFAULT_MAX_OCR_IMAGE_DIMENSION,
+        LocalRapidOcrAdapter,
+        get_default_ocr_adapter,
+    )
+
+    assert DEFAULT_MAX_OCR_IMAGE_DIMENSION == 2000
+
+    observed_shapes: list[tuple[int, ...]] = []
+    active_calls = 0
+    max_concurrent = 0
+    state_lock = threading.Lock()
+    factory_calls = 0
+
+    def _fake_engine(arr):
+        nonlocal active_calls, max_concurrent
+        with state_lock:
+            active_calls += 1
+            max_concurrent = max(max_concurrent, active_calls)
+            observed_shapes.append(arr.shape)
+        time.sleep(0.05)
+        with state_lock:
+            active_calls -= 1
+        return [[None, "Paracetamol 500mg Batch SYN-402", 0.95]], 0.01
+
+    def _factory():
+        nonlocal factory_calls
+        factory_calls += 1
+        return _fake_engine
+
+    adapter = LocalRapidOcrAdapter(engine_factory=_factory)
+    large_png = _make_image_bytes("PNG", size=(3200, 1600))
+    cfg = BillExtractionConfig(max_ocr_image_dimension=1000)
+
+    barrier = threading.Barrier(2)
+    results = []
+
+    def _run() -> None:
+        barrier.wait()
+        results.append(extract_bill_from_bytes("bill.png", large_png, config=cfg, ocr_adapter=adapter))
+
+    t1 = threading.Thread(target=_run)
+    t2 = threading.Thread(target=_run)
+    t1.start()
+    t2.start()
+    t1.join(timeout=5.0)
+    t2.join(timeout=5.0)
+
+    assert len(results) == 2
+    assert all(r.extraction_status == STATUS_OCR_COMPLETED for r in results)
+    assert factory_calls == 1
+    assert max_concurrent == 1
+    assert all(shape[0] == 500 and shape[1] == 1000 for shape in observed_shapes)
+    assert get_default_ocr_adapter() is get_default_ocr_adapter()
+
+
+def test_pdf_sequential_rendering_and_cleanup_on_success_and_failure() -> None:
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    pdf_bytes = buf.getvalue()
+
+    rendered_order: list[int] = []
+    closed_flags: list[bool] = []
+
+    class _TrackedImage:
+        def __init__(self, idx: int) -> None:
+            self._idx = idx
+            self.mode = "RGB"
+            self.size = (200, 200)
+            self._img = Image.new("RGB", (200, 200), color="white")
+
+        def __array__(self, dtype=None):
+            import numpy as np
+            return np.asarray(self._img, dtype=dtype)
+
+        def close(self) -> None:
+            closed_flags.append(True)
+            self._img.close()
+
+    def _renderer(_data: bytes, page_idx: int, _scale: float):
+        rendered_order.append(page_idx)
+        return _TrackedImage(page_idx)
+
+    def _engine(arr):
+        if len(rendered_order) == 2:
+            raise RuntimeError("boom on page 2")
+        return [[None, "Batch SYN-402", 0.9]], 0.01
+
+    adapter = LocalRapidOcrAdapter(engine_factory=lambda: _engine)
+    res = extract_bill_from_bytes(
+        "scan.pdf",
+        pdf_bytes,
+        ocr_adapter=adapter,
+        pdf_page_renderer=_renderer,  # type: ignore[arg-type]
+    )
+
+    assert rendered_order == [0, 1]
+    assert len(closed_flags) == 2
+    assert res.pages[0].extraction_status == STATUS_OCR_COMPLETED
+    assert res.pages[1].extraction_status == STATUS_ERROR

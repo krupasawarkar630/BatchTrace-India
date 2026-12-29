@@ -39,9 +39,11 @@ DEFAULT_MAX_BILL_PAGES = 25
 DEFAULT_MAX_BILL_OCR_PAGES = 10
 DEFAULT_MAX_IMAGE_PIXELS = 25_000_000
 DEFAULT_MAX_IMAGE_DIMENSION = 8000
+DEFAULT_MAX_OCR_IMAGE_DIMENSION = 2000
 DEFAULT_OCR_RENDER_SCALE = 1.5
 
 _PIL_LIMIT_LOCK = threading.RLock()
+_OCR_INFERENCE_LOCK = threading.Lock()
 
 ALLOWED_BILL_EXTENSIONS: dict[str, str] = {
     ".pdf": "pdf",
@@ -92,6 +94,7 @@ class BillExtractionConfig:
     max_chars_per_page: int = DEFAULT_MAX_CHARS_PER_PAGE
     max_image_pixels: int = DEFAULT_MAX_IMAGE_PIXELS
     max_image_dimension: int = DEFAULT_MAX_IMAGE_DIMENSION
+    max_ocr_image_dimension: int = DEFAULT_MAX_OCR_IMAGE_DIMENSION
     ocr_render_scale: float = DEFAULT_OCR_RENDER_SCALE
 
 
@@ -323,6 +326,30 @@ def validate_bill_upload(
     )
 
 
+def _prepare_ocr_image(
+    image: Image.Image,
+    *,
+    max_dimension: int,
+) -> tuple[Image.Image, bool]:
+    """Return an RGB PIL image bounded to `max_dimension` without unnecessary copies."""
+    working = image
+    owns_temp = False
+    width, height = working.size
+    longest = max(width, height)
+    if max_dimension > 0 and longest > max_dimension:
+        scale = max_dimension / float(longest)
+        new_size = (max(1, int(round(width * scale))), max(1, int(round(height * scale))))
+        resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+        working = working.resize(new_size, resample=resample)
+        owns_temp = True
+    if working.mode != "RGB":
+        converted = working.convert("RGB")
+        if owns_temp:
+            working.close()
+        return converted, True
+    return working, owns_temp
+
+
 class LocalRapidOcrAdapter:
     """Thread-safe, lazy-initialized local RapidOCR adapter (zero external calls)."""
 
@@ -330,8 +357,10 @@ class LocalRapidOcrAdapter:
         self,
         *,
         engine_factory: Optional[Callable[[], Any]] = None,
+        max_image_dimension: int = DEFAULT_MAX_OCR_IMAGE_DIMENSION,
     ) -> None:
         self._engine_factory = engine_factory
+        self._max_image_dimension = max_image_dimension
         self._lock = threading.RLock()
         self._engine: Any = None
         self._init_error: Optional[str] = None
@@ -362,17 +391,34 @@ class LocalRapidOcrAdapter:
                 logger.warning("RapidOCR initialization failed (%s).", type(exc).__name__)
             return self._engine
 
-    def run_on_pil_image(self, image: Image.Image) -> tuple[str, Optional[float]]:
-        """Run local OCR on an in-memory PIL image and return (text, avg_confidence)."""
+    def run_on_pil_image(
+        self,
+        image: Image.Image,
+        *,
+        max_dimension: Optional[int] = None,
+    ) -> tuple[str, Optional[float]]:
+        """Run serialized local OCR on a bounded in-memory PIL image."""
         engine = self._ensure_engine()
         if engine is None:
             raise RuntimeError(self._init_error or "Local OCR engine is unavailable.")
 
         import numpy as np
 
-        rgb = image.convert("RGB")
-        arr = np.array(rgb)
-        raw_result, _elapse = engine(arr)
+        limit = self._max_image_dimension if max_dimension is None else max_dimension
+        prepared, owns_temp = _prepare_ocr_image(image, max_dimension=limit)
+        arr = None
+        try:
+            arr = np.asarray(prepared)
+            # Serialize inference across threads so concurrent requests do not multiply ONNX/OpenCV buffers.
+            with _OCR_INFERENCE_LOCK:
+                raw_result, _elapse = engine(arr)
+        finally:
+            del arr
+            if owns_temp:
+                try:
+                    prepared.close()
+                except Exception:
+                    pass
         if not raw_result:
             return "", None
 
@@ -423,7 +469,12 @@ def _render_pdf_page_pil(data: bytes, page_index_zero: int, scale: float) -> Ima
         page = doc[page_index_zero]
         try:
             bitmap = page.render(scale=scale)
-            return bitmap.to_pil()
+            try:
+                return bitmap.to_pil()
+            finally:
+                close_bitmap = getattr(bitmap, "close", None)
+                if callable(close_bitmap):
+                    close_bitmap()
         finally:
             page.close()
     finally:
@@ -520,7 +571,9 @@ def _extract_image_bill(
     try:
         with _bounded_pil_pixels(cfg.max_image_pixels):
             with Image.open(io.BytesIO(data)) as img:
-                text, avg_conf = adapter.run_on_pil_image(img)
+                text, avg_conf = adapter.run_on_pil_image(
+                    img, max_dimension=cfg.max_ocr_image_dimension
+                )
     except Exception as exc:
         logger.warning("Image bill OCR failed (%s).", type(exc).__name__)
         return BillExtractionResult(
@@ -697,9 +750,12 @@ def _extract_pdf_bill(
             continue
 
         ocr_pages_used += 1
+        pil_img: Optional[Image.Image] = None
         try:
             pil_img = pdf_page_renderer(data, idx, cfg.ocr_render_scale)
-            ocr_text, avg_conf = adapter.run_on_pil_image(pil_img)
+            ocr_text, avg_conf = adapter.run_on_pil_image(
+                pil_img, max_dimension=cfg.max_ocr_image_dimension
+            )
             ocr_clean = ocr_text.strip()
             ocr_used = True
             if ocr_clean:
@@ -740,6 +796,13 @@ def _extract_pdf_bill(
                     error_detail=f"Page OCR failed ({type(exc).__name__}).",
                 )
             )
+        finally:
+            if pil_img is not None:
+                try:
+                    pil_img.close()
+                except Exception:
+                    pass
+                pil_img = None
 
     statuses = {p.extraction_status for p in pages}
     if digital_used and ocr_used:

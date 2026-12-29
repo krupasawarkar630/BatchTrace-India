@@ -246,7 +246,7 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
         except Exception as exc:
             analytics_err = safe_error_message(exc)
         try:
-            health_report = services.pipeline_health.get_health_report()
+            health_report = services.pipeline_health.get_overview_health_summary()
         except Exception as exc:
             health_err = safe_error_message(exc)
 
@@ -482,6 +482,13 @@ def render_overview_page(config: AppConfig, services: ServiceBundle) -> None:
                 )
             ]
         )
+        if health_report.is_cached_summary and health_report.last_checked_at:
+            st.caption(
+                f"Cached health summary — last checked: {health_report.last_checked_at}. "
+                "Open Pipeline Monitor for live diagnostic probes."
+            )
+        elif health_report.last_checked_at:
+            st.caption(f"Health checked at: {health_report.last_checked_at}.")
 
     if analytics_report is not None:
         st.caption(analytics_report.indexed_scope_notice)

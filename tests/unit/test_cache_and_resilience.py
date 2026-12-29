@@ -493,3 +493,217 @@ def test_no_query_page_does_not_remain_stuck_in_connecting(tmp_path: Path) -> No
     finally:
         delattr(_app_main, "_TEST_CFG_IDLE")
         delattr(_app_main, "_TEST_BUNDLE_IDLE")
+
+
+def test_concurrent_slow_query_does_not_block_other_threads_and_isolates_connections() -> None:
+    import threading
+
+    slow_started = threading.Event()
+    release_slow = threading.Event()
+    fast_finished = threading.Event()
+    opened_connections: list[Any] = []
+    conn_lock = threading.Lock()
+
+    class _ThreadIsolatedCursor:
+        def __init__(self, is_slow: bool) -> None:
+            self._is_slow = is_slow
+            self.description = [("ok",)]
+            self.closed = False
+
+        def execute(self, query: str, params: Any = None) -> None:
+            if self._is_slow:
+                slow_started.set()
+                release_slow.wait(timeout=5.0)
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return [(1,)]
+
+        def fetchmany(self, n: int) -> list[tuple[Any, ...]]:
+            return [(1,)]
+
+        def close(self) -> None:
+            self.closed = True
+
+    class _ThreadIsolatedConn:
+        def __init__(self, idx: int) -> None:
+            self.idx = idx
+            self.closed = False
+
+        def cursor(self) -> _ThreadIsolatedCursor:
+            return _ThreadIsolatedCursor(is_slow=(self.idx == 1))
+
+        def close(self) -> None:
+            self.closed = True
+
+    def _connect_fn(**_kwargs: Any) -> _ThreadIsolatedConn:
+        with conn_lock:
+            c = _ThreadIsolatedConn(len(opened_connections) + 1)
+            opened_connections.append(c)
+            return c
+
+    repo = DatabricksRepository(
+        _settings(),
+        env={"DATABRICKS_CLIENT_ID": "cid", "DATABRICKS_CLIENT_SECRET": "sec"},
+        load_dotenv=False,
+        connect_fn=_connect_fn,
+        reuse_connection=True,
+    )
+
+    results: dict[str, bool] = {}
+
+    def _slow_worker() -> None:
+        results["slow"] = repo.check_warehouse_connectivity()
+
+    def _fast_worker() -> None:
+        assert slow_started.wait(timeout=2.0)
+        results["fast"] = repo.check_warehouse_connectivity()
+        fast_finished.set()
+
+    t_slow = threading.Thread(target=_slow_worker)
+    t_fast = threading.Thread(target=_fast_worker)
+    t_slow.start()
+    t_fast.start()
+
+    assert fast_finished.wait(timeout=2.0), "Fast thread blocked behind slow thread!"
+    release_slow.set()
+    t_slow.join(timeout=2.0)
+    t_fast.join(timeout=2.0)
+
+    assert results == {"fast": True, "slow": True}
+    assert len(opened_connections) == 2
+    repo.close()
+    assert all(c.closed for c in opened_connections)
+
+
+def test_bounded_default_timeouts_and_retry_configuration() -> None:
+    from backend.repositories.databricks import (
+        DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        DEFAULT_QUERY_TIMEOUT_SECONDS,
+        DEFAULT_READ_MAX_ATTEMPTS,
+        DEFAULT_RETRY_BACKOFF_SECONDS,
+    )
+
+    assert DEFAULT_CONNECT_TIMEOUT_SECONDS <= 20.0
+    assert DEFAULT_QUERY_TIMEOUT_SECONDS <= 30.0
+    assert DEFAULT_READ_MAX_ATTEMPTS <= 3
+    assert DEFAULT_RETRY_BACKOFF_SECONDS <= 1.0
+
+
+def test_worker_thread_exit_deterministically_closes_and_untracks_connection() -> None:
+    import gc
+    import threading
+
+    opened: list[_FakeConn] = []
+
+    def _connect_fn(**_kwargs: Any) -> _FakeConn:
+        c = _FakeConn(rows=[{"ok": 1}])
+        opened.append(c)
+        return c
+
+    repo = DatabricksRepository(
+        _settings(),
+        env={"DATABRICKS_CLIENT_ID": "cid", "DATABRICKS_CLIENT_SECRET": "sec"},
+        load_dotenv=False,
+        connect_fn=_connect_fn,
+        reuse_connection=True,
+    )
+
+    def _worker() -> None:
+        assert repo.check_warehouse_connectivity() is True
+
+    t = threading.Thread(target=_worker)
+    t.start()
+    t.join(timeout=2.0)
+    del t
+    gc.collect()
+
+    assert len(opened) == 1
+    assert opened[0].closed is True
+    assert len(repo._tracked_slots) == 0
+
+
+def test_close_defers_active_connection_until_query_completes() -> None:
+    import threading
+
+    query_started = threading.Event()
+    allow_finish = threading.Event()
+    opened: list[Any] = []
+
+    class _BlockingCursor(_FakeCursor):
+        def execute(self, query: str, params: Any = None) -> None:
+            query_started.set()
+            assert allow_finish.wait(timeout=5.0)
+            super().execute(query, params)
+
+    class _BlockingConn(_FakeConn):
+        def cursor(self) -> _BlockingCursor:
+            return _BlockingCursor([{"ok": 1}])
+
+    def _connect_fn(**_kwargs: Any) -> _BlockingConn:
+        c = _BlockingConn(rows=[{"ok": 1}])
+        opened.append(c)
+        return c
+
+    repo = DatabricksRepository(
+        _settings(),
+        env={"DATABRICKS_CLIENT_ID": "cid", "DATABRICKS_CLIENT_SECRET": "sec"},
+        load_dotenv=False,
+        connect_fn=_connect_fn,
+        reuse_connection=True,
+    )
+
+    result: dict[str, bool] = {}
+
+    def _active_worker() -> None:
+        result["ok"] = repo.check_warehouse_connectivity()
+
+    t = threading.Thread(target=_active_worker)
+    t.start()
+    assert query_started.wait(timeout=2.0)
+
+    # Calling close() while active must NOT close the in-flight connection yet.
+    repo.close()
+    assert len(opened) == 1
+    assert opened[0].closed is False
+
+    allow_finish.set()
+    t.join(timeout=2.0)
+
+    assert result["ok"] is True
+    assert opened[0].closed is True
+    assert len(repo._tracked_slots) == 0
+
+
+def test_repeated_thread_creation_bounds_tracked_connections() -> None:
+    import gc
+    import threading
+    from backend.repositories.databricks import MAX_TRACKED_IDLE_CONNECTIONS
+
+    opened: list[_FakeConn] = []
+    lock = threading.Lock()
+
+    def _connect_fn(**_kwargs: Any) -> _FakeConn:
+        with lock:
+            c = _FakeConn(rows=[{"ok": 1}])
+            opened.append(c)
+            return c
+
+    repo = DatabricksRepository(
+        _settings(),
+        env={"DATABRICKS_CLIENT_ID": "cid", "DATABRICKS_CLIENT_SECRET": "sec"},
+        load_dotenv=False,
+        connect_fn=_connect_fn,
+        reuse_connection=True,
+    )
+
+    total_threads = MAX_TRACKED_IDLE_CONNECTIONS + 6
+    for _ in range(total_threads):
+        t = threading.Thread(target=lambda: repo.check_warehouse_connectivity())
+        t.start()
+        t.join(timeout=2.0)
+        assert len(repo._tracked_slots) <= MAX_TRACKED_IDLE_CONNECTIONS
+
+    gc.collect()
+    assert len(opened) == total_threads
+    assert all(c.closed for c in opened)
+    assert len(repo._tracked_slots) == 0

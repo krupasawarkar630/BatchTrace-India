@@ -11,7 +11,10 @@ labels missing/empty telemetry as healthy, and never invents uptime or runs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+import threading
+import time
 from typing import Any, Callable, Mapping, Optional
 
 from backend.core.config import AppConfig, AppMode
@@ -43,6 +46,8 @@ UNAVAILABLE_TELEMETRY_FIELDS: tuple[str, ...] = (
     "uptime_percentage",
     "success_rate_percentage",
 )
+
+DEFAULT_OVERVIEW_HEALTH_TTL_SECONDS = 120.0
 
 
 @dataclass(frozen=True)
@@ -104,6 +109,8 @@ class PipelineHealthReport:
     data_mode: str
     is_synthetic: bool
     demo_notice: Optional[str] = None
+    last_checked_at: Optional[str] = None
+    is_cached_summary: bool = False
 
 
 def _classify_connectivity_status(exc: RepositoryError) -> str:
@@ -119,11 +126,20 @@ def _classify_connectivity_status(exc: RepositoryError) -> str:
 class PipelineHealthService:
     """Reports honest, partial-failure-resilient operational health."""
 
-    def __init__(self, repository: Any, *, data_mode: AppMode) -> None:
+    def __init__(
+        self,
+        repository: Any,
+        *,
+        data_mode: AppMode,
+        now_fn: Optional[Callable[[], float]] = None,
+    ) -> None:
         if not isinstance(data_mode, AppMode):
             raise RepositoryConfigError("data_mode must be an AppMode value.")
         self._repository = repository
         self._data_mode = data_mode
+        self._now_fn = now_fn or time.monotonic
+        self._overview_lock = threading.Lock()
+        self._overview_cache: Optional[tuple[float, PipelineHealthReport]] = None
 
     @property
     def data_mode(self) -> AppMode:
@@ -388,7 +404,31 @@ class PipelineHealthService:
             data_mode=mode_str,
             is_synthetic=is_demo,
             demo_notice=DEMO_DATA_NOTICE if is_demo else None,
+            last_checked_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            is_cached_summary=False,
         )
+
+    def get_overview_health_summary(
+        self,
+        *,
+        ttl_seconds: float = DEFAULT_OVERVIEW_HEALTH_TTL_SECONDS,
+        force_refresh: bool = False,
+    ) -> PipelineHealthReport:
+        """Return a TTL-cached health summary for Overview to avoid repeated live Gold probes."""
+        now = float(self._now_fn())
+        if not force_refresh and ttl_seconds > 0:
+            with self._overview_lock:
+                cached = self._overview_cache
+                if cached is not None:
+                    cached_at, report = cached
+                    if (now - cached_at) <= ttl_seconds:
+                        return replace(report, is_cached_summary=True)
+
+        fresh = self.get_health_report()
+        if ttl_seconds > 0:
+            with self._overview_lock:
+                self._overview_cache = (float(self._now_fn()), fresh)
+        return fresh
 
 
 def create_pipeline_health_service(

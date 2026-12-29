@@ -288,3 +288,51 @@ def test_databricks_mode_never_falls_back_to_demo() -> None:
     cfg = AppConfig(app_name="BatchTrace India", mode=AppMode.DATABRICKS)
     with pytest.raises(RepositoryConfigError):
         create_pipeline_health_service(cfg, env={"BATCHTRACE_MODE": "DATABRICKS"}, load_dotenv=False)
+
+
+def test_overview_health_summary_ttl_cache_reduces_probes_and_refreshes_on_expiry() -> None:
+    class _CountingRepo(_StubHealthRepo):
+        def __init__(self) -> None:
+            super().__init__(connectivity=True, pipeline=_pipeline(data_freshness_at="2026-12-28T10:00:00Z"))
+            self.connectivity_calls = 0
+            self.table_calls = 0
+
+        def check_warehouse_connectivity(self) -> bool:
+            self.connectivity_calls += 1
+            return super().check_warehouse_connectivity()
+
+        def check_gold_table_availability(self, view_name: str) -> str:
+            self.table_calls += 1
+            return super().check_gold_table_availability(view_name)
+
+    clock = [1000.0]
+    repo = _CountingRepo()
+    svc = PipelineHealthService(repo, data_mode=AppMode.DATABRICKS, now_fn=lambda: clock[0])
+
+    # First Overview call probes live.
+    first = svc.get_overview_health_summary(ttl_seconds=120.0)
+    assert first.is_cached_summary is False
+    assert first.last_checked_at is not None
+    assert repo.connectivity_calls == 1
+    assert repo.table_calls == len(GOLD_VIEWS)
+
+    # Second Overview call within TTL uses cached summary with zero extra probes.
+    clock[0] = 1060.0
+    second = svc.get_overview_health_summary(ttl_seconds=120.0)
+    assert second.is_cached_summary is True
+    assert second.last_checked_at == first.last_checked_at
+    assert repo.connectivity_calls == 1
+    assert repo.table_calls == len(GOLD_VIEWS)
+
+    # Pipeline Monitor still runs live uncached probes via get_health_report().
+    live = svc.get_health_report()
+    assert live.is_cached_summary is False
+    assert repo.connectivity_calls == 2
+    assert repo.table_calls == 2 * len(GOLD_VIEWS)
+
+    # Advancing past TTL refreshes Overview health summary.
+    clock[0] = 1200.0
+    refreshed = svc.get_overview_health_summary(ttl_seconds=120.0)
+    assert refreshed.is_cached_summary is False
+    assert repo.connectivity_calls == 3
+    assert repo.table_calls == 3 * len(GOLD_VIEWS)
